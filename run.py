@@ -198,7 +198,9 @@ def main():
     # the base files, which stay untouched. cgps4.ini game_update=0 (GOW3_GAME_UPDATE=0)
     # starts the base version.
     update_view = None
-    update = Path(str(game.resolve()) + '-UPDATE')
+    # GOW3_UPDATE_DIR: the update elsewhere (RecompLauncher's setup links a game folder the
+    # player picked, which resolves to that folder, not to the one the update was put beside).
+    update = Path(env.get('GOW3_UPDATE_DIR') or str(game.resolve()) + '-UPDATE')
     # Add-ons (their PKGs unpacked as <folder>-DLC/<label>): AppContent lists them as installed.
     addons = Path(env.get('GOW3_ADDONS_DIR') or str(game.resolve()) + '-DLC')
     if (update / 'eboot.bin').is_file():
