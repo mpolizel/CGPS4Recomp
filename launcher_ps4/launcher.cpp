@@ -837,7 +837,7 @@ static std::wstring log_tail(const std::wstring& p, size_t lines)
 // Updating downloads the release's .zip, unpacks it over the port (the games, saves and
 // settings are kept) and starts the new launcher.
 
-static const wchar_t kVersion[] = L"0.0.2rc";
+static const wchar_t kVersion[] = L"0.0.3rc";
 
 struct Release { std::wstring tag, name, notes, zip; };
 struct Updates {
