@@ -38,13 +38,22 @@ CONCRETE_GENIE = {
     # DLSS upscaling (run.py): the 3D scene renders at the render scale and DLSS rebuilds the
     # output size at the game's own upscale. The PlayStation VR plugin sets r.ScreenPercentage by
     # code, so the runtime sets it as from the console (GOW3_UE4_FORCE_CVARS) through its
-    # IConsoleVariable*, which the registration at 0xc2373c stores at this image offset (01.00).
-    'ue4_late_dlss': {'eboot_sha256': '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79',
-                      'screen_percentage_slot': 0x5cd2b68,
-                      # t.MaxFPS (30 in DefaultGame.ini): registered at 0x2f8f60e, run.py cg_fps.
-                      'max_fps_slot': 0x611d070,
-                      # r.SetRes (a string cvar, default 1280x720): registered at 0x2f8f3bb, cg_output.
-                      'setres_slot': 0x611ce08},
+    # IConsoleVariable*, which its registration stores at an image offset of each eboot build.
+    # One entry per analysed build: 01.00 (the base game) and 01.07 (its update).
+    'ue4_late_dlss': (
+        {'eboot_sha256': '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79',
+         # r.ScreenPercentage: registered at 0xc2373c.
+         'screen_percentage_slot': 0x5cd2b68,
+         # t.MaxFPS (30 in DefaultGame.ini): registered at 0x2f8f60e, run.py cg_fps.
+         'max_fps_slot': 0x611d070,
+         # r.SetRes (a string cvar, default 1280x720): registered at 0x2f8f3bb, cg_output.
+         'setres_slot': 0x611ce08},
+        {'eboot_sha256': '06f143de47f23a3ba0506e642148e2a553465bcf1e604d986ba246e5fb133e51',
+         # The same registrations at 0xc4ee6c, 0x2fba7de and 0x2fba58b.
+         'screen_percentage_slot': 0x5d0b6c8,
+         'max_fps_slot': 0x6155c00,
+         'setres_slot': 0x6155998},
+    ),
 }
 CONCRETE_GENIE_IDS = ('CUSA11834',)
 

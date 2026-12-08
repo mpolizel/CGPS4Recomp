@@ -184,6 +184,21 @@ def main():
         game = target
     if not (game / 'eboot.bin').is_file():
         fail(f'No eboot.bin in {game} (set GOW3_GAME_DIR to the game folder or its .pkg).')
+    # A game update (its patch PKG unpacked beside the game as <folder>-UPDATE, shadPS4's
+    # layout) is laid over the game through links: its eboot.bin, sce_sys and patch paks replace
+    # the base files, which stay untouched. medievil.ini game_update=0 (GOW3_GAME_UPDATE=0)
+    # starts the base version.
+    update_view = None
+    update = Path(str(game.resolve()) + '-UPDATE')
+    if (update / 'eboot.bin').is_file():
+        from patches import game_app_version
+        if (env.get('GOW3_GAME_UPDATE') or ini_values.get('game_update') or '1').strip() != '0':
+            update_view = Path(run_script('mods.py', game, '--out', out, '--update', update,
+                                          capture=True).strip())
+            print(f'Game update: {game_app_version(update_view)} ({update.name})', flush=True)
+            game = update_view
+        else:
+            print(f'Game update: off, version {game_app_version(game)} (game_update=0)', flush=True)
     import game_profiles
     profile = game_profiles.profile(game)
     if profile['name']:
@@ -196,10 +211,15 @@ def main():
         # eboot; F9 in the game switches to the game's own upscale.
         import hashlib
         dlls = all((probe.parent / dll).is_file() for dll in ('gow3_dlss.dll', 'nvngx_dlss.dll'))
+        # One entry per analysed eboot build (the base game, its update): the console variable
+        # slots differ between them.
         try:
-            known = hashlib.sha256((game / 'eboot.bin').read_bytes()).hexdigest() == late_dlss['eboot_sha256']
+            digest = hashlib.sha256((game / 'eboot.bin').read_bytes()).hexdigest()
         except OSError:
-            known = False
+            digest = None
+        build = next((b for b in late_dlss if b['eboot_sha256'] == digest), None)
+        known = build is not None
+        late_dlss = build or late_dlss[0]
         try:
             scale = max(33, min(100, int(env.get('GOW3_CG_RENDER_SCALE') or ini_values.get('cg_render_scale') or 67)))
         except ValueError:

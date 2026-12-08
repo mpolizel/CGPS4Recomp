@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Concrete Genie (CUSA11834) patches for this port (shadPS4 XML format; addresses are PS4
      virtual addresses, eboot base 0x400000). Checked against eboot.bin sha256
-     2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79 (01.00), see
-     scripts/patches.py. -->
+     2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79 (01.00) and the 01.07
+     update's eboot, see scripts/patches.py. -->
 <Patch>
     <TitleID>
         <ID>CUSA11834</ID>
@@ -67,6 +67,42 @@
             <!-- was pop rbx .. ret, then nop padding: lea rsp, [rbp-0x28]; pop rbx; pop r12;
                  pop r13; pop r14; pop r15; pop rbp; ret -->
             <Line Type="bytes" Address="0x03003ed9" Value="488d65d85b415c415d415e415f5dc3"/>
+        </PatchList>
+    </Metadata>
+    <!-- 01.07 (the update, eboot.bin sha256 06f143de47f23a3ba0506e642148e2a553465bcf1e604d986ba246e5fb133e51):
+         the same code, found by the surrounding bytes (the same instructions at every site; the
+         memory manager moved by 0x2b5d0, the index writer by 0x2b180, the flag and guard to
+         0x5f03520 / 0x5f03528). -->
+    <Metadata Title="Concrete Genie"
+              Name="Render target pool 512 MB"
+              Note="A 512 MB render target pool (PS4 Pro: 256 MB, base PS4: 128 MB), for output above 1080p. Requires setting DMEM to 2048 MB (the pool comes out of the direct memory the game splits into its GPU pools: native 4K ran out of Garlic memory without it)."
+              Author="medievil_pc"
+              PatchVer="1.0"
+              AppVer="01.07"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <Line Type="bytes" Address="0x06303520" Value="01"/>
+            <Line Type="bytes" Address="0x06303528" Value="01"/>
+            <Line Type="bytes" Address="0x011f8748" Value="00000020"/>
+            <Line Type="bytes" Address="0x011f889b" Value="00000020"/>
+            <Line Type="bytes" Address="0x011f894e" Value="00000020"/>
+            <Line Type="bytes" Address="0x011d7f24" Value="00000020"/>
+            <Line Type="bytes" Address="0x011d8b77" Value="00000020"/>
+            <Line Type="bytes" Address="0x01203411" Value="00000018"/>
+        </PatchList>
+    </Metadata>
+    <Metadata Title="Concrete Genie"
+              Name="Index writer stack frame"
+              Note="Fixes a random render thread crash (null write at 0x2c2f04f): a function's locals sat below the stack pointer, where Windows fault handling overwrote them."
+              Author="medievil_pc"
+              PatchVer="1.0"
+              AppVer="01.07"
+              AppElf="eboot.bin"
+              isEnabled="true">
+        <PatchList>
+            <Line Type="bytes" Address="0x0302ee35" Value="50505690"/>
+            <Line Type="bytes" Address="0x0302f059" Value="488d65d85b415c415d415e415f5dc3"/>
         </PatchList>
     </Metadata>
 </Patch>

@@ -92,6 +92,42 @@ def mod_files(folder):
             yield relative, source
 
 
+def update_files(folder):
+    """(game path, source) of every file of an unpacked game update (a patch PKG: eboot.bin,
+    sce_sys, the engine's patch paks, ...). Each replaces or adds the base game's file."""
+    root = Path(folder).resolve()
+    for directory, folders, files in os.walk(root, followlinks=False):
+        for name in sorted(files):
+            source = Path(directory) / name
+            relative = source.relative_to(root)
+            if relative.as_posix().casefold() == '_filelist.txt':  # the unpacker's own list
+                continue
+            yield relative, source
+
+
+def update_view(game, out, update):
+    """The game with an unpacked update laid over it: <out>/game-update, kept between starts and
+    built again only when the game or the update changes (a running game reads from it, so it is
+    never removed while still current)."""
+    game, update, out = Path(game).resolve(strict=True), Path(update).resolve(strict=True), Path(out).resolve()
+    stamp = '\n'.join([str(game), str(update)] + [f'{relative.as_posix()} {source.stat().st_size} '
+                                                  f'{source.stat().st_mtime_ns}'
+                                                  for relative, source in update_files(update)])
+    out.mkdir(parents=True, exist_ok=True)
+    if os.name == 'nt' and not symlinks_work(out) and out.drive.casefold() != game.drive.casefold():
+        out = game.parent  # hard links only reach the game's volume (build_overlay)
+    view, marker = out / 'game-update', out / 'game-update.source'
+    if view.is_dir() and marker.is_file() and marker.read_text() == stamp:
+        return view
+    if view.exists():
+        shutil.rmtree(view)
+    marker.unlink(missing_ok=True)
+    built = build_overlay(game, out, [(update.name, update)], files=update_files, prefix='update-game-')
+    built.rename(view)
+    marker.write_text(stamp)
+    return view
+
+
 def conflicts(root, names):
     """Files more than one of `names` (in load order) replaces: [(game path, [mods])], the last
     mod of each list wins. Paths match case-insensitively, as in build_overlay; unreadable mods
@@ -183,13 +219,13 @@ def expand(directory):
         directory.mkdir(exist_ok=True)
 
 
-def build_overlay(game, out, mods):
+def build_overlay(game, out, mods, files=mod_files, prefix='mod-game-'):
     game = Path(game).resolve(strict=True)
     replacements = []
     owners = {}
     for name, root in mods:
         count = 0
-        for relative, source in mod_files(root):
+        for relative, source in files(root):
             key = relative.as_posix().casefold()
             if key in owners:
                 print(f'Mods: {relative}: {owners[key]} -> {name}', file=sys.stderr)
@@ -204,7 +240,7 @@ def build_overlay(game, out, mods):
     if os.name == 'nt' and not symlinks_work(out) and out.drive.casefold() != game.drive.casefold():
         # Hard links only reach files on the same volume: the overlay goes beside the game.
         out = game.parent
-    overlay = Path(tempfile.mkdtemp(prefix='mod-game-', dir=out))
+    overlay = Path(tempfile.mkdtemp(prefix=prefix, dir=out))
     try:
         for entry in game.iterdir():
             make_link(overlay / entry.name, entry)
@@ -235,10 +271,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('game', type=Path)
     parser.add_argument('--out', required=True, type=Path)
-    parser.add_argument('--mods-dir', required=True, type=Path)
+    parser.add_argument('--mods-dir', type=Path)
     parser.add_argument('--config', type=Path)
     parser.add_argument('--enabled', choices=('0', '1'), default='1')
+    parser.add_argument('--update', type=Path,
+                        help='an unpacked game update to lay over the game (instead of mods)')
     args = parser.parse_args()
+    if args.update:
+        print(update_view(args.game, args.out, args.update))
+        return
     layers = []
     if args.enabled == '1':
         # shadPS4's loose overlay convention, beside the original game.
