@@ -39,7 +39,9 @@ CONCRETE_GENIE = {
     'ue4_late_dlss': {'eboot_sha256': '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79',
                       'screen_percentage_slot': 0x5cd2b68,
                       # t.MaxFPS (30 in DefaultGame.ini): registered at 0x2f8f60e, run.py cg_fps.
-                      'max_fps_slot': 0x611d070},
+                      'max_fps_slot': 0x611d070,
+                      # r.SetRes (a string cvar, default 1280x720): registered at 0x2f8f3bb, cg_output.
+                      'setres_slot': 0x611ce08},
 }
 CONCRETE_GENIE_IDS = ('CUSA11834',)
 

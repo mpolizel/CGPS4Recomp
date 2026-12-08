@@ -236,6 +236,29 @@ def main():
             if limit:
                 env.setdefault('GOW3_FPS_LIMIT', str(limit))
             print(f"Frame rate: {env.get('GOW3_FPS_LIMIT', 'unlimited')} FPS (cg_fps={fps})", flush=True)
+        # Output resolution (medievil.ini cg_output: 1080p, 1440p, 4k or WxH, default 1080p): a
+        # VideoOut of that size and the game's r.SetRes, as from the console. Above 1080p the
+        # render target pool grows to 512 MB (patches/ConcreteGenie.xml): a 4K back buffer did
+        # not fit in the base PS4's 128 MB, native 4K not in the PS4 Pro's 256 MB.
+        output = (env.get('GOW3_CG_OUTPUT') or ini_values.get('cg_output') or '1080p').strip().lower()
+        size = {'1080p': (1920, 1080), '1440p': (2560, 1440), '4k': (3840, 2160),
+                '2160p': (3840, 2160)}.get(output)
+        if not size and 'x' in output:
+            try:
+                size = tuple(int(v) for v in output.split('x', 1))
+            except ValueError:
+                size = None
+        if known and size and size != (1920, 1080) and 640 <= size[0] <= 7680 and 360 <= size[1] <= 4320:
+            width, height = size
+            env.setdefault('GOW3_INTERNAL_WIDTH', str(width))
+            env.setdefault('GOW3_INTERNAL_HEIGHT', str(height))
+            cvars.append(f"r.SetRes@{late_dlss['setres_slot']:#x}={width}x{height}")
+            if width * height > 1920 * 1080:
+                pool = 'Render target pool 512 MB'
+                names = [n for n in env.get('GOW3_PATCHES', '').split(';') if n]
+                if pool not in names:
+                    env['GOW3_PATCHES'] = ';'.join(names + [pool])
+            print(f'Output resolution: {width}x{height} (cg_output={output})', flush=True)
         if cvars:
             env.setdefault('GOW3_UE4_FORCE_CVARS', ';'.join(cvars))
     engine_fps = int(graphics['engine_fps'])

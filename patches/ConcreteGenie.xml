@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Concrete Genie (CUSA11834) patches for this port (shadPS4 XML format; addresses are PS4
+     virtual addresses, eboot base 0x400000). Checked against eboot.bin sha256
+     2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79 (01.00), see
+     scripts/patches.py. -->
+<Patch>
+    <TitleID>
+        <ID>CUSA11834</ID>
+    </TitleID>
+    <!-- UE4's PS4 memory manager gives render targets a buddy-allocated pool at 0x4000000000:
+         128 MB on a base PS4, 256 MB on a PS4 Pro. A function-local static (flag 0x5eca9a0,
+         its guard 0x5eca9a8; set from an import at 0xdcd0bc and a dozen inlined copies) holds
+         the choice, and the pool's allocation (0xdcd170), free paths (0xdac93a, 0xdad58a) and
+         accounting all read it. A 3840x2160 back buffer (33.6 MB, a 64 MB block) did not fit in
+         128 MB: "Ran out of memory allocating 33619968 bytes". Writing the flag and marking its
+         guard done before the game starts gives the Pro's pool without the rest of Pro mode
+         (whose render path does not run here yet), and 512 MB for 4K without DLSS: 256 MB ran out at
+         native 3840x2160 once the game loaded the first level. -->
+    <Metadata Title="Concrete Genie"
+              Name="Render target pool 512 MB"
+              Note="A 512 MB render target pool (PS4 Pro: 256 MB, base PS4: 128 MB), for output above 1080p. Requires setting DMEM to 2048 MB (the pool comes out of the direct memory the game splits into its GPU pools: native 4K ran out of Garlic memory without it)."
+              Author="medievil_pc"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="false">
+        <PatchList>
+            <!-- flag = 1: the Pro-sized branches everywhere -->
+            <Line Type="bytes" Address="0x062ca9a0" Value="01"/>
+            <!-- its guard: initialised -->
+            <Line Type="bytes" Address="0x062ca9a8" Value="01"/>
+            <!-- then the Pro size 0x10000000 -> 0x20000000: the direct memory allocated and mapped
+                 for the pool (mov eax) -->
+            <Line Type="bytes" Address="0x011cd178" Value="00000020"/>
+            <!-- the pool sizes by type in the two pool setup paths (mov edx / mov eax): the buddy
+                 allocator's page count is the size over the page size -->
+            <Line Type="bytes" Address="0x011cd2cb" Value="00000020"/>
+            <Line Type="bytes" Address="0x011cd37e" Value="00000020"/>
+            <!-- the two free paths' range checks, which tell a render target from other memory:
+                 add rcx / lea rdx, [rdx+0x10000000] -->
+            <Line Type="bytes" Address="0x011ac954" Value="00000020"/>
+            <Line Type="bytes" Address="0x011ad5a7" Value="00000020"/>
+            <!-- an address limit the Pro raises by the pool's extra 128 MB: +0x8000000 ->
+                 +0x18000000 (the extra 384 MB) -->
+            <Line Type="bytes" Address="0x011d7e41" Value="00000018"/>
+        </PatchList>
+    </Metadata>
+</Patch>

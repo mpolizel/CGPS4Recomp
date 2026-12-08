@@ -127,7 +127,10 @@ GAMES=[({'CUSA11227','CUSA12982'},PATCHES_DIR/'MediEvil.xml','01.00',
        ({'CUSA11227','CUSA12982'},PATCHES_DIR/'MediEvil.xml','01.02',
         ('e50c9b36153416949d377ad0ddafac1a888c119987095615dc0f69b5ad15e401',
          'cd273b59a2220ecec970434edf022ff03aa298851dae28b0460814a996ff5634',
-         'fe2f88baaa97f19c34047b8ec0c9bd41e29cc818f6b72e9e21fafe66a8d01b00'))]
+         'fe2f88baaa97f19c34047b8ec0c9bd41e29cc818f6b72e9e21fafe66a8d01b00')),
+       # Concrete Genie (America): the analysed eboot only.
+       ({'CUSA11834'},PATCHES_DIR/'ConcreteGenie.xml','01.00',
+        '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79')]
 DMEM_RETAIL_MB=5056  # runtime_memory.c POOL_SIZE default
 
 
