@@ -88,7 +88,8 @@ EOF
 printf 'python%s.zip\r\n.\r\n..\\scripts\r\n' "$tag" > "$dest/python/python$tag._pth"
 
 cp -r scripts patches "$dest/"
-cp run.py LICENSE README.md packaging/windows/README-Windows.txt "$dest/"
+# recomplauncher.json: RecompLauncher reads it beside the program (its setup and start, see the file).
+cp run.py recomplauncher.json LICENSE README.md packaging/windows/README-Windows.txt "$dest/"
 find "$dest" -name __pycache__ -prune -exec rm -r {} +
 # No game files and nothing a player made (saves, shader caches, settings, logs) may ship.
 forbidden=$(find "$dest" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
