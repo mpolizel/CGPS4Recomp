@@ -39,7 +39,9 @@ class LoaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/'content.bin'
             for data in (b'G3CONT01',struct.pack('<8s5I',b'G3CONT01',2,0,0,0,0),
-                         struct.pack('<8s5I',b'G3CONT01',3,0,0,0,0)+b'extra'):
+                         struct.pack('<8s5I',b'G3CONT01',3,0,0,0,0)+b'extra',
+                         struct.pack('<8s6I',b'G3CONT02',3,0,0,0,0,2)+b'ONLYONELABEL0000',
+                         struct.pack('<8s6I',b'G3CONT02',3,0,0,0,0,65)):
                 with self.subTest(data=data):
                     path.write_bytes(data)
                     r=self.run_image(package(b'\xc3'),'--content-profile',str(path))

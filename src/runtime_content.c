@@ -1,5 +1,6 @@
-/* Offline AppContent provider for the configured base-game profile.
- * No package/DLC mounting, downloads, entitlement or license emulation. */
+/* Offline AppContent provider for the configured base-game profile and the add-ons the player
+ * installed (unpacked beside the game as <TITLE_ID>-DLC/<label>, launcher_backend.py): they are
+ * listed as installed. No package mounting, downloads, entitlement or license emulation. */
 #include "runtime.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,6 +12,16 @@
 static unsigned refs, initialized, configured;
 static uint32_t parameters[5];
 static unsigned queries, lists;
+#define MAX_ADDONS 64
+static char addons[MAX_ADDONS][17];   /* entitlement labels, 16 characters and a zero */
+static unsigned addon_count;
+void runtime_content_add(const char label[16]) {
+    if (refs || initialized || addon_count==MAX_ADDONS) { fputs("ERROR: invalid or late add-on\n",stderr); exit(1); }
+    memset(addons[addon_count],0,17);
+    memcpy(addons[addon_count],label,16);
+    printf("Runtime: add-on %s installed\n",addons[addon_count]);
+    ++addon_count;
+}
 void runtime_content_configure(const uint32_t values[5]) {
     if (refs || initialized || (values[0]!=1 && values[0]!=3)) {
         fputs("ERROR: invalid or late content profile\n",stderr); exit(1);
@@ -62,7 +73,7 @@ static ABI int32_t content_init(const unsigned char *init,unsigned char *boot) {
     /* Only the reserved-zero init profile is implemented. */
     for (unsigned i=0;i<32;++i) if (init[i]) return PARAMETER;
     memset(boot,0,40); initialized=1;
-    puts("Runtime: AppContent initialized; offline base-game profile, no mounted add-ons");
+    printf("Runtime: AppContent initialized; offline base-game profile, %u installed add-on(s)\n",addon_count);
     return 0;
 }
 static void require_initialized(void) {
@@ -80,9 +91,21 @@ static ABI int32_t addon_list(uint32_t service,void *list,uint32_t capacity,uint
     require_initialized();
     if (service) { fputs("STOP: nonzero AppContent service label unsupported\n",stderr); exit(21); }
     if ((!capacity || !list) && !hits) return PARAMETER;
-    /* No add-ons are mounted by this provider. Never touch unused list slots. */
-    if (hits) *hits=0;
-    ++lists; return 0;
+    /* SceAppContentAddcontInfo: entitlement label (17 characters, 3 padding), download status
+     * (4: installed). Without a list only the count is asked. Never touch unused list slots. */
+    unsigned n=0;
+    if (list) {
+        for (; n<addon_count && n<capacity; ++n) {
+            unsigned char *e=(unsigned char *)list+n*24;
+            memset(e,0,20);
+            memcpy(e,addons[n],17);
+            uint32_t installed=4;
+            memcpy(e+20,&installed,4);
+        }
+    } else n=addon_count;
+    if (hits) *hits=n;
+    if (lists++<4) printf("Runtime: AppContent add-on list asked (capacity %u): %u listed\n",capacity,n);
+    return 0;
 }
 uintptr_t runtime_content_resolve(const char *name) {
     if (!strcmp(name,"g8cM39EUZ6o#libSceSysmodule")) return (uintptr_t)module_load;

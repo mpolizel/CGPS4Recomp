@@ -729,17 +729,24 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (content_profile) {
+        /* G3CONT01: SKU and the four user parameters. G3CONT02: the same, then the number of
+         * installed add-ons and their 16-character entitlement labels (content_profile.py). */
         FILE *profile=fopen(content_profile,"rb");
-        unsigned char data[28];
+        unsigned char data[32+64*16];
         if (!profile) fail("cannot open content profile");
-        if (fread(data,1,sizeof(data),profile)!=sizeof(data) || fgetc(profile)!=EOF || memcmp(data,"G3CONT01",8)) fail("invalid content profile");
+        size_t got=fread(data,1,sizeof(data),profile);
+        int extra=fgetc(profile);
         fclose(profile);
-        uint32_t values[5];
-        for (unsigned i=0;i<5;++i) {
+        uint32_t values[6]={0};
+        int v2=got>=32 && !memcmp(data,"G3CONT02",8);
+        if (got<28 || extra!=EOF || (memcmp(data,"G3CONT01",8) && !v2)) fail("invalid content profile");
+        for (unsigned i=0;i<(v2 ? 6u : 5u);++i) {
             unsigned char *p=data+8+i*4;
             values[i]=(uint32_t)p[0]|(uint32_t)p[1]<<8|(uint32_t)p[2]<<16|(uint32_t)p[3]<<24;
         }
+        if (v2 ? values[5]>64 || got!=32+values[5]*16 : got!=28) fail("invalid content profile");
         runtime_content_configure(values);
+        for (unsigned i=0;v2 && i<values[5];++i) runtime_content_add((const char *)data+32+i*16);
     }
     if (app0) {
         runtime_file_configure(app0, user_dir ? user_dir : "user");

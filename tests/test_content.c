@@ -20,6 +20,23 @@ int main(int argc,char **argv) {
     if (argc>1 && !strcmp(argv[1],"--missing")) { load(0xb4); return 99; }
     const uint32_t profile[]={1,13,0x80000000,0,7};
     runtime_content_configure(profile);
+    if (argc>1 && !strcmp(argv[1],"--addons")) {
+        /* Installed add-ons: counted without a list, each entry a label and status 4. */
+        runtime_content_add("DLCPOND000000000");
+        runtime_content_add("SECONDPACK000000");
+        unsigned char zero[32]={0};
+        assert(load(0xb4)==0 && init(zero,zero)==0);
+        uint32_t hits=0;
+        assert(list(0,NULL,0,&hits)==0 && hits==2);
+        unsigned char e[3*24]; memset(e,0xaa,sizeof(e));
+        assert(list(0,e,1,&hits)==0 && hits==1);
+        assert(!memcmp(e,"DLCPOND000000000",17) && !e[17] && !e[18] && !e[19]);
+        uint32_t status; memcpy(&status,e+20,4); assert(status==4);
+        for (unsigned i=24;i<sizeof(e);++i) assert(e[i]==0xaa);
+        assert(list(0,e,3,&hits)==0 && hits==2 && !memcmp(e+24,"SECONDPACK000000",17));
+        for (unsigned i=48;i<sizeof(e);++i) assert(e[i]==0xaa);
+        puts("PASS: installed add-ons listed"); return 0;
+    }
     if (argc>1 && !strcmp(argv[1],"--unknown")) {
         /* Other system modules are host-provided: reference counted, independent. */
         assert((uint32_t)loaded(0xb5)==0x805a1001);

@@ -199,6 +199,8 @@ def main():
     # starts the base version.
     update_view = None
     update = Path(str(game.resolve()) + '-UPDATE')
+    # Add-ons (their PKGs unpacked as <folder>-DLC/<label>): AppContent lists them as installed.
+    addons = Path(env.get('GOW3_ADDONS_DIR') or str(game.resolve()) + '-DLC')
     if (update / 'eboot.bin').is_file():
         from patches import game_app_version
         if (env.get('GOW3_GAME_UPDATE') or ini_values.get('game_update') or '1').strip() != '0':
@@ -367,7 +369,8 @@ def main():
         run_script('link_modules.py', game, '--out', out, '--modules', *profile['modules'])
         # Exports of the linked modules, for sceKernelLoadStartModule / sceKernelDlsym.
         env['GOW3_MODULE_EXPORTS'] = str(out / 'module_exports.txt')
-        run_script('content_profile.py', game, '--out', out, '--sku', env.get('GOW3_CONTENT_SKU', 'full'))
+        run_script('content_profile.py', game, '--out', out, '--sku', env.get('GOW3_CONTENT_SKU', 'full'),
+                   '--addons', addons)
 
         from patches import (eboot_matches, game_app_version, game_profile, game_title_id,
                              patch_requirements, selected_patches)
