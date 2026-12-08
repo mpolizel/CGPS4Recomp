@@ -437,6 +437,38 @@ static const std::map<std::wstring, Translation> kStrings = {
     L"Les fichiers installés sont en version {0}, mais pas la compilation avec laquelle le portage a été testé : ses correctifs restent désactivés (60 FPS, résolution) et le jeu peut mal fonctionner.",
     L"Os arquivos instalados são da versão {0}, mas não da compilação com que o port foi testado: os patches do port ficam desligados (60 FPS, resolução) e o jogo pode não funcionar direito."}},
 {L"Warning", {L"警告", L"चेतावनी", L"Aviso", L"Attention", L"Atenção"}},
+// ---- about
+{L"About", {L"关于", L"परिचय", L"Acerca de", L"À propos", L"Sobre"}},
+{L"CGPS4Recomp, version {0}", {L"CGPS4Recomp，版本 {0}", L"CGPS4Recomp, संस्करण {0}", L"CGPS4Recomp, versión {0}",
+    L"CGPS4Recomp, version {0}", L"CGPS4Recomp, versão {0}"}},
+{L"CGPS4Recomp is a fan-made PC port of Concrete Genie. The game's own PS4 code runs natively on your computer: a runtime written for these ports takes the place of the console's system, and shadPS4's video core draws the graphics.", {
+    L"CGPS4Recomp 是由爱好者制作的 Concrete Genie PC 移植版。游戏原本的 PS4 代码直接在你的电脑上原生运行：专为这些移植版编写的运行时取代了主机的系统，图形则由 shadPS4 的视频核心绘制。",
+    L"CGPS4Recomp, Concrete Genie का प्रशंसकों द्वारा बनाया गया PC पोर्ट है। गेम का अपना PS4 कोड आपके कंप्यूटर पर सीधे (नेटिव) चलता है: इन पोर्ट के लिए लिखा गया रनटाइम कंसोल के सिस्टम की जगह लेता है, और ग्राफ़िक्स shadPS4 का वीडियो कोर बनाता है।",
+    L"CGPS4Recomp es un port para PC de Concrete Genie hecho por fans. El propio código de PS4 del juego se ejecuta de forma nativa en tu ordenador: un runtime escrito para estos ports ocupa el lugar del sistema de la consola, y el núcleo de vídeo de shadPS4 dibuja los gráficos.",
+    L"CGPS4Recomp est un portage PC de Concrete Genie réalisé par des fans. Le code PS4 du jeu s'exécute nativement sur votre ordinateur : un runtime écrit pour ces portages remplace le système de la console, et le cœur vidéo de shadPS4 dessine les graphismes.",
+    L"CGPS4Recomp é um port para PC de Concrete Genie feito por fãs. O próprio código de PS4 do jogo roda nativamente no seu computador: um runtime escrito para estes ports ocupa o lugar do sistema do console, e o núcleo de vídeo do shadPS4 desenha os gráficos."}},
+{L"It is one of the recomp projects by mpolizel: console games brought to the PC with native code, from Super Nintendo classics to PlayStation 2, 3 and 4 games. They are made in free time, open source (GPL-2.0) and free of charge. No game files are included: you play with your own copy.", {
+    L"它是 mpolizel 的 recomp 项目之一：以原生代码将主机游戏带到 PC，从超级任天堂经典作品到 PlayStation 2、3 和 4 游戏。这些项目利用业余时间制作，开源（GPL-2.0）且免费。不包含任何游戏文件：你需要使用自己的游戏副本。",
+    L"यह mpolizel के recomp प्रोजेक्ट में से एक है: कंसोल गेम नेटिव कोड के साथ PC पर, सुपर निंटेंडो क्लासिक्स से लेकर PlayStation 2, 3 और 4 गेम तक। ये खाली समय में बनाए जाते हैं, ओपन सोर्स (GPL-2.0) और मुफ़्त हैं। कोई गेम फ़ाइल शामिल नहीं है: आप अपनी खुद की कॉपी से खेलते हैं।",
+    L"Es uno de los proyectos recomp de mpolizel: juegos de consola llevados al PC con código nativo, desde clásicos de Super Nintendo hasta juegos de PlayStation 2, 3 y 4. Se hacen en el tiempo libre, son de código abierto (GPL-2.0) y gratuitos. No incluyen archivos del juego: juegas con tu propia copia.",
+    L"C'est l'un des projets recomp de mpolizel : des jeux de console portés sur PC en code natif, des classiques de la Super Nintendo aux jeux PlayStation 2, 3 et 4. Ils sont faits sur le temps libre, open source (GPL-2.0) et gratuits. Aucun fichier de jeu n'est inclus : vous jouez avec votre propre copie.",
+    L"É um dos projetos recomp do mpolizel: jogos de console trazidos para o PC com código nativo, de clássicos do Super Nintendo a jogos de PlayStation 2, 3 e 4. São feitos no tempo livre, de código aberto (GPL-2.0) e gratuitos. Nenhum arquivo de jogo é incluído: você joga com a sua própria cópia."}},
+{L"Built on the work of bc160201983, BevelTipDrip and Porticus (the port this one started from), FelipePrado0 (gow3_pc) and the shadPS4 team.", {
+    L"基于 bc160201983、BevelTipDrip 和 Porticus（本移植版的起点）、FelipePrado0（gow3_pc）以及 shadPS4 团队的成果。",
+    L"bc160201983, BevelTipDrip और Porticus (जिस पोर्ट से यह शुरू हुआ), FelipePrado0 (gow3_pc) और shadPS4 टीम के काम पर आधारित।",
+    L"Basado en el trabajo de bc160201983, BevelTipDrip y Porticus (el port del que partió este), FelipePrado0 (gow3_pc) y el equipo de shadPS4.",
+    L"Construit sur le travail de bc160201983, BevelTipDrip et Porticus (le portage dont celui-ci est parti), FelipePrado0 (gow3_pc) et l'équipe de shadPS4.",
+    L"Feito sobre o trabalho de bc160201983, BevelTipDrip e Porticus (o port de onde este partiu), FelipePrado0 (gow3_pc) e a equipe do shadPS4."}},
+{L"If you enjoy these ports and want to help the next ones happen, you can buy me a coffee. Thank you!", {
+    L"如果你喜欢这些移植版，并想帮助下一个移植版诞生，可以请我喝杯咖啡。谢谢！",
+    L"अगर आपको ये पोर्ट पसंद हैं और आप अगले पोर्ट बनाने में मदद करना चाहते हैं, तो मुझे एक कॉफ़ी पिला सकते हैं। धन्यवाद!",
+    L"Si te gustan estos ports y quieres ayudar a que lleguen los próximos, puedes invitarme a un café. ¡Gracias!",
+    L"Si vous aimez ces portages et voulez aider les prochains à voir le jour, vous pouvez m'offrir un café. Merci !",
+    L"Se você curte estes ports e quer ajudar os próximos a acontecerem, pode me pagar um café. Obrigado!"}},
+{L"Buy me a coffee", {L"请我喝杯咖啡", L"मुझे एक कॉफ़ी पिलाएँ", L"Invítame a un café", L"Offrez-moi un café", L"Me pague um café"}},
+{L"Ⓐ / Enter  Open the page        Ⓑ / Esc  Back", {L"Ⓐ / Enter  打开页面        Ⓑ / Esc  返回",
+    L"Ⓐ / Enter  पेज खोलें        Ⓑ / Esc  वापस", L"Ⓐ / Enter  Abrir la página        Ⓑ / Esc  Volver",
+    L"Ⓐ / Entrée  Ouvrir la page        Ⓑ / Échap  Retour", L"Ⓐ / Enter  Abrir a página        Ⓑ / Esc  Voltar"}},
 };
 
 static int g_lang = LANG_EN;

@@ -478,7 +478,7 @@ static HANDLE spawn(const std::wstring& cmd, const std::map<std::wstring, std::w
 
 // ------------------------------------------------------------------ UI state
 
-enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language, Confirm };
+enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language, Confirm, About };
 static Mode g_mode = Mode::Home;
 enum class Row { Functions, Games, Actions };
 static Row g_row = Row::Games;
@@ -1318,8 +1318,9 @@ static void draw_header()
 }
 
 static const struct { wchar_t icon; const wchar_t* label; } kFunctions[] = {
-    {0xE896, L"Install package (PKG)"}, {0xE895, L"Updates"}, {0xE713, L"Settings"}, {0xE7E8, L"Exit"}};
-static const int kFunctionCount = 4;
+    {0xE896, L"Install package (PKG)"}, {0xE895, L"Updates"}, {0xE713, L"Settings"}, {0xE946, L"About"},
+    {0xE7E8, L"Exit"}};
+static const int kFunctionCount = 5;
 
 static void draw_functions(float t)
 {
@@ -1519,6 +1520,56 @@ static void draw_back()
     if (h) { white(0.18f); fill(14, 94, 46, 46, 23); }
     white(h ? 1 : 0.7f);
     glyph(0xE72B, f_icon_small, 14, 94, 46, 46);
+}
+
+// About: who makes these ports, the credits, and a way to support them.
+static const wchar_t kSupportUrl[] = L"https://buymeacoffee.com/mpolizel";
+
+static void open_support() { ShellExecuteW(g_hwnd, L"open", kSupportUrl, nullptr, nullptr, SW_SHOWNORMAL); }
+
+static void draw_about(float t)
+{
+    draw_ambient(t, 1);
+    color(0, 0, 0, 0.25f);
+    g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
+    draw_header();
+    white(1);
+    glyph(0xE946, f_icon, 66, 92, 44, 50);
+    text(T(L"About"), f_title, 120, 92, 800, 50);
+    draw_back();
+    white(0.6f);
+    text(F(T(L"CGPS4Recomp, version {0}"), kVersion), f_small, 120, 142, 900, 22);
+    float x = 120, y = 190, w = 1040, h = 370;
+    draw_panel(x, y, w, h);
+    std::wstring body =
+        T(L"CGPS4Recomp is a fan-made PC port of Concrete Genie. The game's own PS4 code runs natively on your computer: a runtime written for these ports takes the place of the console's system, and shadPS4's video core draws the graphics.") +
+        L"\n\n" +
+        T(L"It is one of the recomp projects by mpolizel: console games brought to the PC with native code, from Super Nintendo classics to PlayStation 2, 3 and 4 games. They are made in free time, open source (GPL-2.0) and free of charge. No game files are included: you play with your own copy.") +
+        L"\n\n" +
+        T(L"Built on the work of bc160201983, BevelTipDrip and Porticus (the port this one started from), FelipePrado0 (gow3_pc) and the shadPS4 team.") +
+        L"\n\n" +
+        T(L"If you enjoy these ports and want to help the next ones happen, you can buy me a coffee. Thank you!");
+    white(0.88f);
+    text(body, f_body, x + 30, y + 25, w - 60, h - 50);
+    // The support button (Enter / click opens the page in the browser).
+    float bw = 300, bh = 52, bx = x, by = y + h + 22;
+    static bool hov = false;
+    bool hv = hov;
+    hov = false;
+    hit(bx, by, bw, bh, [] { hov = true; }, [] { open_support(); });
+    color(1.0f, 0.87f, 0.0f, hv ? 1.0f : 0.92f);   // Buy Me a Coffee's yellow
+    fill(bx, by, bw, bh, 6);
+    color(0.1f, 0.08f, 0.05f, 1);
+    glyph(0xEC32, f_icon_small, bx + 14, by, 40, bh);
+    f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    text(T(L"Buy me a coffee"), f_body, bx + 60, by, bw - 70, bh);
+    f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    white(0.7f);
+    f_small->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+    text(L"buymeacoffee.com/mpolizel", f_small, bx + bw + 20, by, 500, bh);
+    f_small->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    white(0.65f);
+    text(T(L"Ⓐ / Enter  Open the page        Ⓑ / Esc  Back"), f_small, 70, 674, 1100, 24);
 }
 
 static void draw_settings(float t, float dt)
@@ -2023,6 +2074,7 @@ static void render()
     case Mode::Installing: draw_installing(t); break;
     case Mode::Addons: draw_addons(t); break;
     case Mode::Update: draw_update(t); break;
+    case Mode::About: draw_about(t); break;
     case Mode::Updating: draw_updating(t); break;
     case Mode::Language: draw_language(t); break;
     case Mode::Confirm:
@@ -2099,6 +2151,10 @@ static void on_key(Key k)
         }
         return;
     }
+    case Mode::About:
+        if (k == K_BACK) g_mode = Mode::Home;
+        else if (k == K_OK) open_support();
+        return;
     case Mode::Update:
         if (k == K_BACK) g_mode = Mode::Home;
         else if (k == K_UP) g_news_scroll -= 60;
@@ -2178,6 +2234,7 @@ static void on_key(Key k)
             if (g_func == 0) install_package();
             else if (g_func == 1) open_updates();
             else if (g_func == 2) open_settings(-1);
+            else if (g_func == 3) g_mode = Mode::About;
             else PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
         }
         break;
