@@ -203,7 +203,7 @@ struct RegDirty {
     static constexpr u32 NumBlocks = Regs::NumRegs / BlockWords;
     // gow3: a plain word array, not std::bitset: libc++ (the Windows build) has no
     // _Find_first/_Find_next, and testing all 1664 bits per draw was ~13% of the GPU command
-    // thread in MediEvil's heavy views. ForEach visits the set blocks in ascending order.
+    // thread in the earlier UE4 port's heavy views. ForEach visits the set blocks in ascending order.
     struct Blocks {
         static constexpr u32 NumWords = (NumBlocks + 63) / 64;
         std::array<u64, NumWords> words{};

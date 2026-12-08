@@ -384,7 +384,7 @@ bool Instance::CreateDevice() {
     }
     custom_border_color = add_extension(VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME);
     // From the Uncharted port (20 Oct 2026, its #81): without this, NVIDIA refuses device-local
-    // memory once the card's own memory is used up (ErrorOutOfDeviceMemory: MediEvil #58 after a
+    // memory once the card's own memory is used up (ErrorOutOfDeviceMemory: The earlier UE4 port's issue #58 after a
     // while in a level). With it the driver moves memory to system RAM instead: slower while the
     // card is full, but the game goes on. GOW3_PAGEABLE_MEMORY=0: off.
     {

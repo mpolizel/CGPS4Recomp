@@ -98,7 +98,7 @@ float base_scale = 1.0f;
 std::chrono::steady_clock::time_point last_present{};
 float frame_ms_avg = 0.0f;
 
-// MediEvil render scale (Performance > Applied now): each change reallocates every scene target
+// UE4 render scale (Performance > Applied now): each change reallocates every scene target
 // in the game, so a new value is applied once the slider is let go and no step came for 0.3 s
 // (or when the menu closes), not at every step of a drag.
 bool render_scale_pending = false;
@@ -329,15 +329,6 @@ void GameTab() {
     auto& s = Gow3Settings::Get();
     if (!IsGow3()) {
         ImGui::SeparatorText("Game");
-        const std::string_view serial = Common::ElfInfo::Instance().GameSerial();
-        if (serial.starts_with("CUSA11227") || serial.starts_with("CUSA12982")) {
-            // Issue #37: players read the generic note as "MediEvil has no cheats".
-            ImGui::TextWrapped("MediEvil's cheats are in the launcher: Game page, Cheats. The developer "
-                               "cheat menu (level select, weapons, gold, life bottles and more) opens "
-                               "with R3 during play; Unlimited ammo keeps every weapon full. Both apply "
-                               "when the game starts from the launcher.");
-            return;
-        }
         ImGui::TextWrapped("%s runs without code patches. The cheats and multipliers of this menu are "
                            "written for God of War III and stay hidden here; image, performance and "
                            "overlay options work in every game.",
@@ -477,8 +468,8 @@ void IndexChoiceRow(const char* label, int& value, const char* const* labels, in
     ImGui::PopID();
 }
 
-// MediEvil: the 3D scene's size per side compared with the output, in 1% steps, switched live
-// (Gow3Settings::RequestRenderScale, applied by ApplyRenderScale) and kept in medievil.ini.
+// UE4: the 3D scene's size per side compared with the output, in 1% steps, switched live
+// (Gow3Settings::RequestRenderScale, applied by ApplyRenderScale) and kept in cgps4.ini.
 void RenderScaleSection() {
     namespace S = Gow3Settings;
     auto& s = S::Get();
@@ -549,7 +540,7 @@ void RenderScaleSection() {
 
 extern "C" void runtime_memory_set_perf(int optimistic, int keep_access);
 
-// MediEvil: the launcher's performance patches. Live ones apply at once.
+// UE4: the launcher's performance patches. Live ones apply at once.
 void PerfPatchesSection() {
     namespace S = Gow3Settings;
     auto& s = S::Get();
@@ -629,7 +620,7 @@ void PerformanceTab() {
         ImGui::EndTable();
     }
     if (!IsGow3()) {
-        // MediEvil: the game's own resolution, switched live (as its debug menu does). The debug
+        // UE4: the game's own resolution, switched live (as its debug menu does). The debug
         // menu's gamepad navigation needs 1080p: switch there for cheats, then back.
         ImGui::SeparatorText("Game resolution now");
         static constexpr const char* labels[] = {"1080p", "1440p", "1800p", "4K"};
@@ -656,7 +647,7 @@ void PerformanceTab() {
                                      : "Switches the game's output now, until the next start (Output resolution "
                                        "below is the size it starts at). Use 1080p for the debug menu (R3), then "
                                        "switch back.");
-        // UE4 console variables switched live (src/runtime_extra.c), kept in medievil.ini.
+        // UE4 console variables switched live (src/runtime_extra.c), kept in cgps4.ini.
         ImGui::SeparatorText("Applied now");
         RenderScaleSection();
         if (BeginRows("##live")) {
@@ -721,13 +712,13 @@ void PerformanceTab() {
             ChoiceRow("Render resolution", s.render_resolution, resolution_labels, nullptr,
                       int(G::Resolutions.size()), "The resolution the game draws at. Higher is sharper and slower.");
         } else {
-            // MediEvil: the size the game starts at (launcher > Performance; run.py: the boot display
+            // UE4: the size the game starts at (launcher > Performance; run.py: the boot display
             // size patch). Its render scale is live, above (RenderScaleSection).
             static const char* const output_labels[] = {"Match display", "4K (3840x2160)", "1800p (3200x1800)",
                                                         "1440p (2560x1440)", "1080p (original)", "720p (1280x720)"};
             IndexChoiceRow("Output resolution", s.output_resolution, output_labels, 6,
                            "The size of the game's picture; it starts at this size. Match the display for a "
-                           "sharp 1:1 image. Custom sizes: output_resolution=WxH in medievil.ini.");
+                           "sharp 1:1 image. Custom sizes: output_resolution=WxH in cgps4.ini.");
         }
         // The highest frame rate the game runs at (Unreal Engine 4: run.py's override pak).
         static const char* const engine_labels[] = {"60 (original)", "120 (experimental)", "240 (experimental)"};
@@ -738,7 +729,7 @@ void PerformanceTab() {
         CheckRow("Deferred GPU readbacks", s.deferred_readback,
                  "Fewer waits for the GPU. Switch it off if textures or shadows look wrong.");
         if (!IsGow3()) {
-            // MediEvil: the graphics settings that are not live (Graphics quality, above, sets them too).
+            // UE4: the graphics settings that are not live (Graphics quality, above, sets them too).
             for (int o = 0; o < Gow3Settings::UE4LiveCount; ++o) {
                 const auto& option = Gow3Settings::UE4LiveOptions[o];
                 if (!option.live) {
@@ -843,7 +834,7 @@ void Menu() {
     // gow3: the game's own title (param.sfo), not a fixed one.
     static const std::string heading = [] {
         const std::string_view title = Common::ElfInfo::Instance().Title();
-        return std::string(title.empty() ? "MediEvil" : title) + "  (Insert / R3+L2)";
+        return std::string(title.empty() ? "Concrete Genie" : title) + "  (Insert / R3+L2)";
     }();
     if (!ImGui::Begin(heading.c_str(), &keep_open, ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
@@ -894,7 +885,7 @@ void Menu() {
 
     ImGui::Separator();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("%s", footer_help ? footer_help : "L1 / R1 or Q / E: switch tabs. Settings are saved in medievil.ini.");
+    ImGui::TextDisabled("%s", footer_help ? footer_help : "L1 / R1 or Q / E: switch tabs. Settings are saved in cgps4.ini.");
     ImGui::PopTextWrapPos();
     if (const int changes = RestartChanges()) {
         ImGui::TextColored(ImVec4(0.85f, 0.72f, 0.45f, 1.0f), "%d change%s need%s a restart (unsaved progress is lost).",

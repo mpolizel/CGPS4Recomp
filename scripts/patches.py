@@ -75,7 +75,7 @@ def encode(line):
 
 
 # A sized patch, "<name> WxH": the entry <name> with Type="size" lines, each written as W and H
-# (two little-endian int32), e.g. "Boot display size 2560x1440" (MediEvil.xml).
+# (two little-endian int32), e.g. "Boot display size 2560x1440".
 SIZED=re.compile(r'(.+) (\d+)x(\d+)$')
 
 
@@ -117,18 +117,7 @@ PATCHES_DIR=Path(__file__).resolve().parent.parent/'patches'
 # Built-in patch file per game version, the app version its addresses are for and, when known, the
 # sha256 of the eboot.bin they were checked against (another build of the same version has its code
 # elsewhere: byte writes there corrupt it).
-# MediEvil, America and Europe: only the analysed eboots (sha256) get these patches.
-GAMES=[({'CUSA11227','CUSA12982'},PATCHES_DIR/'MediEvil.xml','01.00',
-        'a7e976d13b9649c5cd1ccb617b02f4a27b95c45b9f5331470b90a1f014c3b828'),
-       # 01.02 exists as at least three eboot builds with the patched code at the same addresses
-       # (e50c9b36: the dump of PR #26; cd273b59: the European CUSA12982 update, 29 Oct 2026;
-       # fe2f88ba: unpacked from the US update PKG UP9000-CUSA11227_00-MEDIEVILHD000001-A0102-V0100,
-       # every patched and hooked site checked, research/docs/plan-0102.md).
-       ({'CUSA11227','CUSA12982'},PATCHES_DIR/'MediEvil.xml','01.02',
-        ('e50c9b36153416949d377ad0ddafac1a888c119987095615dc0f69b5ad15e401',
-         'cd273b59a2220ecec970434edf022ff03aa298851dae28b0460814a996ff5634',
-         'fe2f88baaa97f19c34047b8ec0c9bd41e29cc818f6b72e9e21fafe66a8d01b00')),
-       # Concrete Genie (America): the base game and its 01.07 update (the update PKG unpacked
+GAMES=[# Concrete Genie (America): the base game and its 01.07 update (the update PKG unpacked
        # beside the game as CUSA11834-UPDATE, run.py), each the analysed eboot only.
        ({'CUSA11834'},PATCHES_DIR/'ConcreteGenie.xml','01.00',
         '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79'),

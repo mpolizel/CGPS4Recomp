@@ -297,7 +297,7 @@ void FrameCapture::BeginPass(const VideoCore::ImageInfo* const* colors, u32 num_
     display = display && targets.size() == 1;
     const bool new_pass = !(pass_open && !entries.empty() && !entries.back().compute &&
                             entries.back().colors == targets);
-    // gow3: MediEvil writes a display buffer alone twice a frame (the composite, then the UI): a
+    // gow3: The earlier UE4 port writes a display buffer alone twice a frame (the composite, then the UI): a
     // capture that ended at the second one held only UI passes. It ends at a display pass that
     // follows a scene pass (one with a depth target).
     const bool saw_scene = std::ranges::any_of(

@@ -8,9 +8,6 @@
 #include <time.h>
 #include "runtime.h"
 #include "orb_hook.h"
-#include "hzb_hook.h"
-#include "level_hook.h"
-#include "particle_hook.h"
 #include "cheat_hook.h"
 #include "actor_hook.h"
 #include "damage_hook.h"
@@ -179,7 +176,7 @@ static void write_crash_dump(EXCEPTION_POINTERS *info) {
     CreateDirectoryA(crash_dump_dir,NULL);
     SYSTEMTIME now; GetLocalTime(&now);
     char path[MAX_PATH+64];
-    snprintf(path,sizeof(path),"%s\\medievil-%04u%02u%02u-%02u%02u%02u-%lu.dmp",crash_dump_dir,now.wYear,now.wMonth,
+    snprintf(path,sizeof(path),"%s\\cgps4-%04u%02u%02u-%02u%02u%02u-%lu.dmp",crash_dump_dir,now.wYear,now.wMonth,
              now.wDay,now.wHour,now.wMinute,now.wSecond,GetCurrentProcessId());
     HANDLE file=CreateFileA(path,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     if (file==INVALID_HANDLE_VALUE) { fprintf(stderr,"Crash dump: cannot create %s (%lu)\n",path,GetLastError()); return; }
@@ -446,12 +443,6 @@ static int mapped(Segment *segments, uint64_t count, uint64_t address, uint64_t 
     return 0;
 }
 extern ABI float gow3_orbs_gain(void *player, float requested);
-extern ABI void medievil_hzb_map(void *tester, void *command_list);
-extern ABI void medievil_hzb_submit(void *tester);
-extern ABI void medievil_level_change(void);
-extern ABI int medievil_particle_advance(uintptr_t fx);
-extern ABI int medievil_particle_pre_render(uintptr_t fx);
-extern void medievil_hzb_init(uintptr_t map_results, uintptr_t first_frame_buffer);
 extern void gow3_orbs_status(int supported);
 extern uintptr_t gow3_cheat_flag(unsigned id);
 extern uintptr_t gow3_actor_slots_address(void);
@@ -577,157 +568,6 @@ static void install_orb_multiplier(const char *app0, Segment *segments, uint64_t
     gow3_orbs_status(1);
     printf("Red orbs: live multiplier ready (3 validated gain paths, 0.1x to 100x)\n");
 }
-/* MediEvil HZB occlusion remap (src/hzb_hook.h, gpu/shim/medievil_hzb.cpp): opt-in,
- * GOW3_HZB_REMAP=1, with r.HZBOcclusion=1 and occlusion queries on. */
-static int rel32_to(uint64_t at, const unsigned char *target, int32_t *out) {
-    const int64_t delta = (int64_t)(uintptr_t)target - (int64_t)(uintptr_t)(image + at + 5);
-    if (delta < INT32_MIN || delta > INT32_MAX) return 0;
-    *out = (int32_t)delta;
-    return 1;
-}
-static void install_hzb_remap(Segment *segments, uint64_t count, uint64_t size) {
-    const char *env = getenv("GOW3_HZB_REMAP");
-    if (!env || env[0] != '1') return;
-    const MedievilHzbSites *sites = medievil_hzb_find(image, size);
-    if (!sites || !mapped(segments, count, sites->call, 5) || !mapped(segments, count, sites->submit_call, 5)) {
-        printf("HZB remap: unavailable (not an analysed MediEvil eboot: 01.00 or 01.02)\n");
-        return;
-    }
-    unsigned char *stubs = allocate(page_size);
-    unsigned char *map_stub = stubs, *submit_stub = stubs + 64;
-    int32_t map_rel, submit_rel;
-    if (!rel32_to(sites->call, map_stub, &map_rel) || !rel32_to(sites->submit_call, submit_stub, &submit_rel)) {
-        printf("HZB remap: unavailable (stub outside relative-call range)\n");
-        return;
-    }
-    medievil_hzb_init((uintptr_t)(image + sites->map_results), (uintptr_t)(image + sites->first_frame_buffer));
-    medievil_hzb_build_map_stub(map_stub, (uintptr_t)medievil_hzb_map);
-    medievil_hzb_build_submit_stub(submit_stub, (uintptr_t)medievil_hzb_submit, (uintptr_t)(image + sites->submit));
-    protect(stubs, page_size, 5);
-    memcpy(image + sites->call + 1, &map_rel, 4);
-    memcpy(image + sites->submit_call + 1, &submit_rel, 4);
-    printf("HZB remap: MapResults and Submit hooks ready (game build %s; results served by occlusion history key, "
-           "no GPU wait)\n", sites == medievil_hzb_builds ? "01.00" : "01.02");
-}
-
-/* MediEvil: the movies still playing are suspended at each level change (src/level_hook.h): the
- * game never stops its intro after the skip. GOW3_MOVIE_SUSPEND=0: off. */
-static void install_level_hook(Segment *segments, uint64_t count, uint64_t size) {
-    const char *env = getenv("GOW3_MOVIE_SUSPEND");
-    if (env && env[0] == '0') return;
-    const MedievilLevelSites *sites = medievil_level_find(image, size);
-    if (!sites || !mapped(segments, count, sites->call, 5)) {
-        printf("Movies: level-change suspend unavailable (not an analysed MediEvil eboot: 01.00 or 01.02)\n");
-        return;
-    }
-    unsigned char *stub = allocate(page_size);
-    int32_t rel;
-    if (!rel32_to(sites->call, stub, &rel)) {
-        printf("Movies: level-change suspend unavailable (stub outside relative-call range)\n");
-        return;
-    }
-    medievil_level_build_stub(stub, (uintptr_t)medievil_level_change, (uintptr_t)(image + sites->open_level));
-    protect(stub, page_size, 5);
-    memcpy(image + sites->call + 1, &rel, 4);
-    printf("Movies: playing movies are suspended at each level change (OpenLevel hook, game build %s)\n",
-           sites == medievil_level_builds ? "01.00" : "01.02");
-}
-
-/* MediEvil debug menu trace (research, plan-work-queue.md item 6): Dan's Blueprint opens the debug
- * menu on R3 after the native GetAllowDebugMenu (01.00 works, 01.02 does not). Its exec function is
- * wrapped through its FNameNativePtrPair slot (read when the class registers its natives, after
- * this). Each call logs the calling Blueprint function and object (FFrame: Node 0x10, Object 0x18;
- * UObject: ClassPrivate 0x10, NamePrivate 0x18) and the result; a caller already logged is logged
- * again after a second. Opt-in, GOW3_DEBUG_MENU_TRACE=1. */
-typedef struct { uint32_t slot, exec; const char *build; } MedievilDebugMenuSite;
-static const MedievilDebugMenuSite medievil_debug_menu_sites[] = {
-    {0x4ed1818, 0x6639c0, "01.00"},
-    {0x4ed1818, 0x665ca0, "01.02"},
-};
-static const unsigned char medievil_debug_menu_exec_bytes[] = {
-    0x55,0x48,0x89,0xe5,0x53,0x50,0x48,0x8b,0x46,0x20,0x48,0x89,0xd3 /* push rbp .. mov rbx, rdx */
-};
-typedef ABI void (*Ue4Native)(void *context, void *stack, void *result);
-static Ue4Native debug_menu_exec;
-static int32_t ue4_name_index(const void *object) {
-    return object ? *(const int32_t *)((const char *)object + 0x18) : -1;
-}
-static ABI void debug_menu_trace(void *context, void *stack, void *result) {
-    debug_menu_exec(context, stack, result);
-    static uint64_t calls, last_ms;
-    static void *last_object;
-    static int last_result = -1;
-    struct timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    const uint64_t ms = (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
-    void *node = *(void **)((char *)stack + 0x10), *object = *(void **)((char *)stack + 0x18);
-    void *cls = object ? *(void **)((char *)object + 0x10) : NULL;
-    const int value = *(const unsigned char *)result;
-    ++calls;
-    if (object == last_object && value == last_result && ms - last_ms < 1000) return;
-    printf("Debug menu trace: GetAllowDebugMenu call %" PRIu64 " -> %d (function %p name %d, object %p "
-           "name %d, class %p name %d, context %p)\n", calls, value, node, ue4_name_index(node), object,
-           ue4_name_index(object), cls, ue4_name_index(cls), context);
-    fflush(stdout);
-    last_object = object;
-    last_result = value;
-    last_ms = ms;
-}
-static void install_debug_menu_trace(Segment *segments, uint64_t count, uint64_t size) {
-    const char *env = getenv("GOW3_DEBUG_MENU_TRACE");
-    if (!env || env[0] != '1') return;
-    for (size_t i = 0; i < sizeof(medievil_debug_menu_sites) / sizeof(medievil_debug_menu_sites[0]); ++i) {
-        const MedievilDebugMenuSite *s = &medievil_debug_menu_sites[i];
-        if (!mapped(segments, count, s->slot, 8) || size < s->exec + sizeof(medievil_debug_menu_exec_bytes) ||
-            memcmp(image + s->exec, medievil_debug_menu_exec_bytes, sizeof(medievil_debug_menu_exec_bytes)))
-            continue;
-        uint64_t slot;
-        memcpy(&slot, image + s->slot, 8);
-        if (slot != (uint64_t)(uintptr_t)(image + s->exec)) {
-            printf("Debug menu trace: unavailable (game build %s, native slot holds %#" PRIx64 ")\n", s->build, slot);
-            return;
-        }
-        debug_menu_exec = (Ue4Native)(uintptr_t)(image + s->exec);
-        const uint64_t wrapper = (uint64_t)(uintptr_t)debug_menu_trace;
-        memcpy(image + s->slot, &wrapper, 8);
-        printf("Debug menu trace: GetAllowDebugMenu wrapped (game build %s)\n", s->build);
-        return;
-    }
-    printf("Debug menu trace: unavailable (not an analysed MediEvil eboot: 01.00 or 01.02)\n");
-}
-
-/* MediEvil GPU particle flip guard (src/particle_hook.h, runtime_extra.c): opt-in,
- * GOW3_PARTICLE_FLIP_GUARD=1; the toggle file's second word 16384 turns the guard off live. */
-static void install_particle_flip_guard(Segment *segments, uint64_t count, uint64_t size) {
-    const char *env = getenv("GOW3_PARTICLE_FLIP_GUARD");
-    if (!env || env[0] != '1') return;
-    const MedievilParticleSites *sites = medievil_particle_find(image, size);
-    if (!sites || !mapped(segments, count, sites->pre_init_jump, 5) ||
-        !mapped(segments, count, sites->pre_render_call, 5)) {
-        printf("GPU particle flip guard: unavailable (not an analysed MediEvil eboot: 01.00 or 01.02)\n");
-        return;
-    }
-    unsigned char *stubs = allocate(page_size);
-    unsigned char *advance_stub = stubs, *pre_render_stub = stubs + 64;
-    int32_t advance_rel, pre_render_rel;
-    if (!rel32_to(sites->pre_init_jump, advance_stub, &advance_rel) ||
-        !rel32_to(sites->pre_render_call, pre_render_stub, &pre_render_rel)) {
-        printf("GPU particle flip guard: unavailable (stub outside relative-jump range)\n");
-        return;
-    }
-    medievil_particle_build_advance_stub(advance_stub, (uintptr_t)medievil_particle_advance,
-                                         (uintptr_t)(image + sites->advance));
-    medievil_particle_build_pre_render_stub(pre_render_stub, (uintptr_t)medievil_particle_pre_render,
-                                            (uintptr_t)(image + sites->advance),
-                                            (uintptr_t)(image + sites->multi_gpu));
-    protect(stubs, page_size, 5);
-    memcpy(image + sites->pre_init_jump + 1, &advance_rel, 4);
-    memcpy(image + sites->pre_render_call + 1, &pre_render_rel, 4);
-    printf("GPU particle flip guard: PreInitViews and PreRender hooks ready (game build %s; one state flip per "
-           "simulation; toggle file second word 16384: guard off)\n",
-           sites == medievil_particle_builds ? "01.00" : "01.02");
-}
-
 /* Writes a jump from image+at to `stub`; the rest of the replaced bytes become nops (the stub
  * replays them). 0 when the stub is out of relative-jump range. */
 static int install_jump(uint64_t at, unsigned length, unsigned char *stub) {
@@ -1114,10 +954,6 @@ int main(int argc, char **argv) {
     if (game_hooks) install_cheats(app0, segments, ns, size);
     if (game_hooks) install_actor_watch(app0, segments, ns, size);
     if (game_hooks) install_stat_multipliers(app0, segments, ns, size);
-    if (gpu_enabled) install_hzb_remap(segments, ns, size);
-    if (gpu_enabled) install_level_hook(segments, ns, size);
-    if (gpu_enabled) install_debug_menu_trace(segments, ns, size);
-    if (gpu_enabled) install_particle_flip_guard(segments, ns, size);
 #ifdef _WIN32
     printf("Guest TCB loads redirected to the TEB TLS slot: %" PRIu64 "\n", patch_tcb_loads(segments, ns));
 #endif

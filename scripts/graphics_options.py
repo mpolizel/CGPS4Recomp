@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Startup graphics options of medievil.ini (gpu/shim/gow3_graphics.h) for run.py.
+"""Startup graphics options of cgps4.ini (gpu/shim/gow3_graphics.h) for run.py.
 
 The in-game menu and the launcher write them; run.py turns them into game patches and
 environment variables at every start, so "Apply and restart" uses the new values. After a
@@ -13,10 +13,10 @@ from pathlib import Path
 RESOLUTIONS = ('native', '480p', '720p', '1440p', '1800p', '4K',
                '720p_native', '1440p_native', '1800p_native', '4K_native')
 ENGINE_FPS = (60, 120, 240)
-# MediEvil (Unreal Engine 4): the game's output size and the 3D scene's scale of it (two settings
+# Unreal Engine 4: the game's output size and the 3D scene's scale of it (two settings
 # since 2026-10-25; render_resolution and ue4_upscale before, see migrate_resolution).
 # output_resolution: WxH (any size from 640x360 to 7680x4320) or 'display' (the desktop's size).
-# The game boots at it (patches/MediEvil.xml "Boot display size", research: T-R1, T-R2).
+# The game boots at it (the earlier port's patch file "Boot display size", research: T-R1, T-R2).
 OUTPUT_PRESETS = ('1280x720', '1920x1080', '2560x1440', '3200x1800', '3840x2160', 'display')
 # render_scale: percent of the output per axis. Below 100 UE4's temporal upsampling rebuilds the
 # output from its motion vectors; above 100 the scene is drawn larger and scaled down (supersampling).
@@ -53,7 +53,7 @@ def write_keys(path, updates):
     try:
         lines = path.read_text(encoding='utf-8').splitlines()
     except OSError:
-        lines = ['# MediEvil settings (in-game menu: Insert / R3+L2)']
+        lines = ['# Concrete Genie settings (in-game menu: Insert / R3+L2)']
     done, out = set(), []
     for line in lines:
         key = line.split('=', 1)[0].strip() if '=' in line and not line.lstrip().startswith('#') else None
@@ -173,10 +173,10 @@ BOOT_SIZE_PATCH = 'Boot display size'
 
 
 def output_environment(env, width, height):
-    """Sets env (GOW3_PATCHES, GOW3_INTERNAL_WIDTH/HEIGHT, GOW3_DMEM_MB) for a WxH MediEvil output.
+    """Sets env (GOW3_PATCHES, GOW3_INTERNAL_WIDTH/HEIGHT, GOW3_DMEM_MB) for a WxH output.
 
     The game boots at that size: a VideoOut of that size and the default rect of UE4's display
-    metrics and work area (patches/MediEvil.xml "Boot display size", research: T-R1, T-R2,
+    metrics and work area (the earlier port's patch file "Boot display size", research: T-R1, T-R2,
     study-boot-resolution.md). A live r.SetRes instead leaves the menus' navigation at the 1080p
     area (I1); GOW3_UE4_BOOT_SIZE=0: that live change, as before."""
     output = f'{width}x{height}'
@@ -405,7 +405,7 @@ def level_choices(level):
 
 
 def graphics_choices(ini):
-    """{key: token} of every setting from medievil.ini: older tokens translated, "preset" and missing keys
+    """{key: token} of every setting from cgps4.ini: older tokens translated, "preset" and missing keys
     resolved from ue4_quality, unknown values too."""
     level = level_choices(ini.get('ue4_quality', 'console'))
     out = {}
@@ -498,7 +498,7 @@ def patch_names(names, options, texture_fix_available=True):
     return names
 
 
-# Performance patches (launcher > Performance, in-game menu > Performance): medievil.ini key ->
+# Performance patches (launcher > Performance, in-game menu > Performance): cgps4.ini key ->
 # the environment that switches the patch off (perf_*=0). Missing keys mean on (PERF_DEFAULT_OFF: off).
 PERF_SWITCHES = {
     'perf_hzb_occlusion': {'GOW3_HZB_REMAP': '0'},
@@ -515,12 +515,12 @@ PERF_SWITCHES = {
     'perf_lean_binding': {'GOW3_LEAN_BINDING': '0'},
     'perf_ring_reuse': {'GOW3_RING_REUSE': '0'},
 }
-# Off where medievil.ini has no key: the single particle pass slows some torches to a crawl and
+# Off where cgps4.ini has no key: the single particle pass slows some torches to a crawl and
 # leaves an ember / golden stream in Dan's crypt (research/docs/plan-0102.md, T-0102-4).
 PERF_DEFAULT_OFF = {'perf_particle_single_pass'}
 
 
-# Presentation settings (launcher > Performance > Presentation): medievil.ini key -> how its value
+# Presentation settings (launcher > Performance > Presentation): cgps4.ini key -> how its value
 # becomes environment variables (run.py; a variable already set wins, for tests). All default off.
 PRESENT_MODES = ('auto', 'fifo', 'fifo_relaxed', 'mailbox', 'immediate')
 # Defaults: the tested best (plan-stage-b-split.md T-F27: Reflex, sleep before the present, tick 960,
@@ -533,7 +533,7 @@ PRESENT_FLAGS = {
     'present_inline': {'GOW3_PRESENT_THREAD': '0'},
     'present_precise_tick': {'GOW3_PRECISE_TICK': '1'},
 }
-# Frame limiter (medievil.ini present_limiter). Reflex falls back to the precise limiter where the
+# Frame limiter (cgps4.ini present_limiter). Reflex falls back to the precise limiter where the
 # driver has no VK_NV_low_latency2 (AMD, Intel): its variables are set too.
 PRESENT_LIMITERS = {
     'reflex': {'GOW3_REFLEX': '1', 'GOW3_REFLEX_SLEEP_BEFORE_PRESENT': '1', 'GOW3_PRECISE_LIMIT': '1',
@@ -544,7 +544,7 @@ PRESENT_LIMITERS = {
 
 
 def present_environment(ini, trace_path=None):
-    """The environment of the presentation settings in medievil.ini."""
+    """The environment of the presentation settings in cgps4.ini."""
     env = {}
     value = lambda key: ini.get(key, PRESENT_DEFAULTS[key])
     for key, on in PRESENT_FLAGS.items():
@@ -571,7 +571,7 @@ def no_frame_caps(ini):
 
 
 def perf_environment(ini):
-    """The switches of the performance patches turned off in medievil.ini."""
+    """The switches of the performance patches turned off in cgps4.ini."""
     env = {}
     for key, off in PERF_SWITCHES.items():
         if ini.get(key, '0' if key in PERF_DEFAULT_OFF else '1') == '0':

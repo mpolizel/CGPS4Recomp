@@ -214,7 +214,7 @@ bool AvPlayerState::Pause() {
 }
 
 // gow3: stops handing out frames without a state change or an event (the game sees nothing): its
-// decoder threads then block on their buffers. MediEvil never stops its intro movie after the skip
+// decoder threads then block on their buffers. The earlier UE4 port never stops its intro movie after the skip
 // (research/docs/study-intro-movie.md); the level change suspends it. Start() clears it (Stop).
 bool AvPlayerState::Suspend() {
     std::shared_lock lock(m_source_mutex);

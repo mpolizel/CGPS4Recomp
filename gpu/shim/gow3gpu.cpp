@@ -141,7 +141,7 @@ static void CopySparseSerial(VAddr source, u8* dest, u64 size) {
         // mapping. Linux unmaps a pool page on every decommit (Windows keeps the view), and UE4
         // recommits pool pages several times a frame: a copy thread reading the guest mapping
         // crashed in CopySparseMemory (signal 11, Deck native run 7). From
-        // spacepepperoni/medievil_ps4_Linux 97f0ac9 (GPL-2.0). The lookup above is lock-free, so
+        // the upstream Linux port 97f0ac9 (GPL-2.0). The lookup above is lock-free, so
         // the range can be decommitted or split before the locked read: then read_backing fails,
         // and the old fall-through memcpy from the now PROT_NONE guest address crashed the same way
         // (native run 5, native run 7, nav-1: libc memcpy at a 1 MiB boundary). Look it up once
@@ -297,7 +297,7 @@ extern "C" int gow3gpu_init(const Gow3GpuConfig* config) {
     if (config->user_dir) setenv("GOW3_GPU_USER_DIR", config->user_dir, 0);
 #endif
     Core::Emulator::FillElfInfo(*config);
-    const std::string title = config->title ? config->title : "MediEvil";
+    const std::string title = config->title ? config->title : "Concrete Genie";
     // The window starts at the game's output size (GOW3_INTERNAL_WIDTH/HEIGHT, the VideoOut's).
     const s32 width = s32(EmulatorSettings.GetInternalScreenWidth()), height = s32(EmulatorSettings.GetInternalScreenHeight());
     g_window_thread = std::thread([title, width, height] {

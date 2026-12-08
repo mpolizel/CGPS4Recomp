@@ -23,7 +23,7 @@ namespace {
 
 const char* Path() {
     const char* env = std::getenv("GOW3_CONFIG");
-    return env && env[0] ? env : "medievil.ini";
+    return env && env[0] ? env : "cgps4.ini";
 }
 
 float Clamp(float v, float lo, float hi) {
@@ -389,7 +389,7 @@ void Load() {
     if (v.effects_resolution > 0) { // the override pak sets it at boot too (run.py)
         runtime_ue4_request_cvar("r.SeparateTranslucencyScreenPercentage", UE4EffectsKeys[v.effects_resolution]);
     }
-    // A launch's own switches (run.py from medievil.ini, or a test) show as the patches' state.
+    // A launch's own switches (run.py from cgps4.ini, or a test) show as the patches' state.
     static constexpr std::pair<const char*, const char*> perf_off[PerfCount] = {
         {"GOW3_HZB_REMAP", "0"},     {"GOW3_DECAL_PREPASS", "1"},       {"GOW3_PARTICLE_FIXED_STEP", "1"},
         {"GOW3_STREAM_CLEAN", "0"},  {"GOW3_TEXSET_REGIONS", "0"},      {"GOW3_OPTIMISTIC_CLAMP", "0"},
@@ -402,7 +402,7 @@ void Load() {
         }
         v.startup_perf[p] = v.perf[p];
     }
-    // Small buffers from VRAM was tested in MediEvil only: on where run.py turns it on.
+    // Small buffers from VRAM was tested in the earlier UE4 port only: on where run.py turns it on.
     {
         const char* env = std::getenv("GOW3_STREAM_CLEAN");
         v.perf[PerfSmallBuffers] = env && env[0] == '1';
@@ -612,7 +612,7 @@ void TakeBaseline() {
 
 void Save() {
     // gow3: only the settings changed in the menu are written, in place; every other line of
-    // medievil.ini (the launcher's keys, values this menu did not touch) stays as it was.
+    // cgps4.ini (the launcher's keys, values this menu did not touch) stays as it was.
     // Rewriting every key saved environment overrides of test launches (frames queued, readback
     // modes) and this menu's own defaults over the launcher's settings.
     const auto current = Serialize(Get());
@@ -628,7 +628,7 @@ void Save() {
     }
     std::vector<std::string> lines = ReadLines(Path());
     if (lines.empty()) {
-        lines.push_back("# MediEvil settings (in-game menu: Insert / R3+L2)");
+        lines.push_back("# Concrete Genie settings (in-game menu: Insert / R3+L2)");
     }
     std::set<std::string> done;
     for (std::string& line : lines) {

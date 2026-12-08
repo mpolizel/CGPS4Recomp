@@ -21,7 +21,7 @@ typedef struct Rwlock {
 typedef struct { int64_t seconds, nanoseconds; } GuestTime;
 static pthread_mutex_t registry_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Live locks: an open-addressing set of pointers (every call validates its handle; a list walk
-   over every lock was 11.8% of MediEvil's main thread). Deleted slots hold &deleted, never 1,
+   over every lock was 11.8% of the earlier UE4 port's main thread). Deleted slots hold &deleted, never 1,
    the value rw_destroy leaves in a destroyed handle. */
 static Rwlock deleted;
 static Rwlock **registry;

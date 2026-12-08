@@ -106,7 +106,7 @@ static void read_unlock(void) { if (!exclusive_depth && !--shared_depth) Release
 #else
 static pthread_rwlock_t lock=PTHREAD_RWLOCK_INITIALIZER;
 /* gow3 D5 (impl-stage-b-bundle-2.md; study-deck-rescore-rejected.md D5; from
- * spacepepperoni/medievil_ps4_Linux 95e295e, GPL-2.0): the lock is held for table edits (and,
+ * the upstream Linux port 95e295e, GPL-2.0): the lock is held for table edits (and,
  * with D4 off, host map calls): microseconds to tens of microseconds. A blocked thread sleeps in
  * the kernel and is woken by a futex wake, which on the Deck costs it more than that and drops
  * its core's clock. Both sides try the lock for up to 1000 pauses before blocking. Second toggle
@@ -225,7 +225,7 @@ static void win_fail(const char *what, uintptr_t address, uint64_t size) {
 }
 /* GOW3_HOST_MAP_STATS=1 (diagnostics): host map / unmap / protect calls, their time, and the
  * views carve_host unmapped and mapped again, per 5 s; any call over 1 ms is printed when it
- * happens. MediEvil's frame pacing episodes are the render thread waiting on a kernel push lock
+ * happens. The earlier UE4 port's frame pacing episodes are the render thread waiting on a kernel push lock
  * while a System worker trims the guest memory section (MiTrimSection, 2026-10-18). Off: one load. */
 enum { HOST_MAP, HOST_UNMAP, HOST_PROTECT };
 static struct {
@@ -565,7 +565,7 @@ static size_t vma_index(uintptr_t a) { /* first VMA with end > a */
 /* gow3: generations of 16 MiB buckets of the guest address space (hashed into 64K counters),
  * bumped wherever a mapping in the bucket changes. The GPU threads' region caches check the
  * buckets their region spans instead of one table-wide generation: UE4 commits / decommits pool
- * pages ~6,000 times a second in MediEvil, and each change emptied every cache, so the per-draw
+ * pages ~6,000 times a second in the earlier UE4 port, and each change emptied every cache, so the per-draw
  * lookups (vertex and constant buffers) kept taking the lock and searching ~13,000 regions
  * (vma_index ~5% of both GPU threads, plus waits for the writers; P2a). */
 #define REGION_BUCKET_SHIFT 24
@@ -1110,7 +1110,7 @@ static void pool_populate(uintptr_t address, uint64_t size, int prot) { (void)ad
 extern uint64_t runtime_disabled_optimizations;
 #define POOL_CHUNKS 64
 /* free_hint: every page below it is used. Commits searched from page 0 each time, under the
- * memory write lock (MediEvil: up to 28.7% of a game thread in that scan). */
+ * memory write lock (the earlier UE4 port: up to 28.7% of a game thread in that scan). */
 static struct { uint64_t phys, pages, free_hint; unsigned char *used; } pool_chunks[POOL_CHUNKS];
 /* Per page the guest address whose bytes it holds (or 0): Linux kept pages (pool_keep_locked),
  * Windows kept views and decommitted pages (pool_own_locked). A page that goes to another address
@@ -1327,7 +1327,7 @@ static int pool_take_at_locked(uint64_t phys, uint64_t want, uint64_t *pages, ui
         }
     return 0;
 }
-/* gow3 (Windows): UE4 commits and decommits 64 KiB pool pages ~6000 times a second (MediEvil,
+/* gow3 (Windows): UE4 commits and decommits 64 KiB pool pages ~6000 times a second (the earlier UE4 port,
  * T-H1). Unmapping and mapping a view of the guest memory section each time left ~15000 views,
  * and the kernel's section trims (MiTrimSection, one System worker for seconds) then blocked the
  * render thread on a push lock: 2-5 s frame pacing episodes. A decommit now keeps the view,
@@ -1365,10 +1365,10 @@ static void pool_give_locked(uint64_t phys, uint64_t size, int state) {
         }
 }
 /* gow3 D4 (impl-stage-b-bundle-2.md; study-deck-rescore-rejected.md D4; from
- * spacepepperoni/medievil_ps4_Linux a3f4c1d, GPL-2.0): on Linux a pool commit or decommit made
+ * the upstream Linux port a3f4c1d, GPL-2.0): on Linux a pool commit or decommit made
  * its mmap / munmap calls under the region table lock, held exclusively. Each takes the
  * process's address-space lock and, for an unmap, shoots down the TLB on every core the process
- * runs on: tens of microseconds on the Deck, ~6,000 times a second in MediEvil, and every
+ * runs on: tens of microseconds on the Deck, ~6,000 times a second in the earlier UE4 port, and every
  * locked table read (Linux: the GPU threads' backing-view copies, labels, page protection)
  * waited behind it. Now the table lock covers only the table and pool page edits; the host
  * mapping is made between them:
@@ -1734,7 +1734,7 @@ static void *toggle_watcher(void *path) {
 /* gow3: pages a GPU shader wrote (the buffer cache's GPU-modified ranges), one bit per 4 KiB page
  * below 2^40, set and cleared by the GPU side. The guest's libc writes into them go to the GPU side
  * (it writes exactly those bytes into its copy too) instead of faulting: a write fault there reads
- * the GPU's data back and waits for the whole GPU (~27 a second, ~3 ms each in MediEvil, T-D1b).
+ * the GPU's data back and waits for the whole GPU (~27 a second, ~3 ms each in the earlier UE4 port, T-D1b).
  * A stale bit only costs that path. */
 #define GPU_WRITTEN_LIMIT (1ull<<40)
 typedef int (*PreciseWrite)(uintptr_t address, const void *src, int value, uint64_t size);

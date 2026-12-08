@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// gow3: graphics options of the in-game menu (Insert / R3+L2), kept in medievil.ini. The live ones
+// gow3: graphics options of the in-game menu (Insert / R3+L2), kept in cgps4.ini. The live ones
 // apply on the next frame; the startup ones (patches, GPU readback modes) are read by run.py and
 // apply through "Apply and restart". The launcher reads and writes the same keys.
 #pragma once
@@ -36,7 +36,7 @@ inline int ResolveFpsLimit(int value, unsigned refresh, bool vrr = true) {
 }
 
 /// Game patch suffixes ("Resolution Patch - <name>"); "native" is no resolution patch.
-/// Unreal Engine 4 (MediEvil): the scene scale; the *_native ones change the game's output size.
+/// Unreal Engine 4: the scene scale; the *_native ones change the game's output size.
 inline constexpr std::array<std::string_view, 10> Resolutions = {
     "native", "480p", "720p", "1440p", "1800p", "4K",
     "720p_native", "1440p_native", "1800p_native", "4K_native"};
@@ -54,7 +54,7 @@ constexpr int IndexOf(const std::array<T, N>& values, const T& value, int fallba
 inline int ParseDisplayMode(std::string_view text) {
     return IndexOf(DisplayModeKeys, text, Windowed);
 }
-/// A listed limit, or any limit from 20 to 1000 FPS (medievil.ini); else unlimited.
+/// A listed limit, or any limit from 20 to 1000 FPS (cgps4.ini); else unlimited.
 inline int ParseFpsLimit(int value) {
     return IndexOf(FpsLimits, value, -1) >= 0 || (value >= 20 && value <= 1000) ? value : 0;
 }

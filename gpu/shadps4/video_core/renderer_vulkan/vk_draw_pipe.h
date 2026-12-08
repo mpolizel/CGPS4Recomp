@@ -189,7 +189,7 @@ private:
                 // gow3 GOW3_DRAIN_SLEEP: sleep until stage B moves on. Yield-spinning here kept a
                 // core busy while stage A waited for stage B half the time (Deck: shadPS4:GpuComm
                 // ~1 core, 8.4k switches/s); on 4 cores that time belongs to the game and stage B.
-                // From spacepepperoni/medievil_ps4_Linux 6ef7566 (the Uncharted Linux fork).
+                // From the upstream Linux port 6ef7566 (the Uncharted Linux fork).
                 drainer_waiting.store(true, std::memory_order_seq_cst);
                 const u64 seen = consumed.load(std::memory_order_seq_cst);
                 if (seen != head) {

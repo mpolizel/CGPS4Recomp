@@ -1168,7 +1168,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
     }
     const auto& regs = Regs();
     // gow3 GOW3_GPU_PROFILE: frames also end at the display pass without the upscaler's motion
-    // vectors (MediEvil with upscaler off never reached NoteFrameStart: no profile was printed).
+    // vectors (the earlier UE4 port with upscaler off never reached NoteFrameStart: no profile was printed).
     // Only the first draw of a display pass: the game draws into the display buffer about four
     // times a frame (the image, then the UI), which split each frame into slivers (T-P960 profile 4:
     // 480 "frames" a second, 0.02 ms each).
@@ -1198,7 +1198,7 @@ void Rasterizer::DrawRecord(const GraphicsPipeline* pipeline, const PreparedDraw
         scene_debug_frame = scene_debug && std::remove(scene_debug) == 0;
         scene_targets->debug = scene_debug_frame;
     } else if (!camera_motion->Enabled()) {
-        // Without camera motion (MediEvil's default) a frame starts at the first draw into a
+        // Without camera motion (the earlier UE4 port's default) a frame starts at the first draw into a
         // display buffer (another one each frame while menus draw only there): the GPU profile
         // and the frame counter need it too (issue #30).
         const VAddr target = regs.color_buffers[0] ? regs.color_buffers[0].Address() : 0;
@@ -2251,7 +2251,7 @@ void Rasterizer::ResetBindings(bool is_compute) {
 
 // gow3: GCN keeps the stencil of a depth buffer in a separate plane at its own address; the
 // texture cache's depth image covers the depth plane only, so shader writes to the stencil plane
-// never reached it. MediEvil (UE4) clears the stencil by filling that plane with a compute shader
+// never reached it. Unreal Engine 4 clears the stencil by filling that plane with a compute shader
 // before the base pass and before the lights; the stencil kept the base pass's 0x80 and the shadow
 // projections, which test "stencil != 0" inside a shadow volume, darkened their whole box (V1).
 // A dispatch writing a whole known plane (starting at it, about its size; not a larger buffer that

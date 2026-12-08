@@ -149,7 +149,7 @@ public:
                           ReadbackSource source = ReadbackSource::Unknown);
     void CancelReadbacks(VAddr address, u64 size);
 
-    /// gow3 (MediEvil HZB remap, gpu/shim/medievil_hzb.cpp): numbers the readback copies of
+    /// gow3 (HZB occlusion remap): numbers the readback copies of
     /// [address, address + size) from the first call on. Publishes the copies the GPU has
     /// finished (no wait) and copies the first `copy_size` bytes of guest memory into `dst`.
     /// `published` is the number of the copy those bytes come from (0: none numbered yet),

@@ -1,8 +1,8 @@
-"""Unreal Engine 4 render resolution override for MediEvil (up to 4K).
+"""Unreal Engine 4 render resolution override (up to 4K).
 
 UE4 games read their config only from their paks. A small pak whose name ends in _P mounts with
 priority over them, so a changed copy of Engine/Config/PS4/PS4Engine.ini (taken from the game's
-own pak) wins. r.ScreenPercentage scales the 3D scene of the game's output (medievil.ini
+own pak) wins. r.ScreenPercentage scales the 3D scene of the game's output (cgps4.ini
 render_scale): 200% of a 1080p output renders it at 3840x2160 and scales it down (supersampling:
 much sharper edges and detail); below 100% UE4's temporal upsampling rebuilds the output from the
 game's own motion vectors. The HUD stays at the output size. The output size itself is booted by
@@ -55,7 +55,7 @@ def setres_slot(elf_path):
 
 
 def paks_dir(game):
-    """The game's Content/Paks: MediEvil's overbite, else the folder holding a *-ps4.pak."""
+    """The game's Content/Paks: The earlier UE4 port's overbite, else the folder holding a *-ps4.pak."""
     game = Path(game)
     if (game / 'overbite').is_dir():
         return game / 'overbite' / 'content' / 'paks'
@@ -77,7 +77,7 @@ def pak_version(game):
 
 
 def config_name(game):
-    """The ini the override replaces: MediEvil's engine PS4Engine.ini (as before); other games
+    """The ini the override replaces: The earlier UE4 port's engine PS4Engine.ini (as before); other games
     their project's PS4Engine.ini, the last layer of the ini hierarchy."""
     if (Path(game) / 'overbite').is_dir():
         return CONFIG
@@ -204,12 +204,12 @@ def set_values(ini, values, engine=None):
 def frame_rate_range(fps):
     """UGameEngine::GetMaxTickRate on consoles: with VSync on, the game ticks at most at the upper
     bound of SmoothedFrameRateRange (BaseEngine.ini: below 62, so 60 FPS), even with
-    bSmoothFrameRate off. MediEvil keeps that default; a higher bound lifts the 60 FPS cap."""
+    bSmoothFrameRate off. The earlier UE4 port keeps that default; a higher bound lifts the 60 FPS cap."""
     return {'SmoothedFrameRateRange': '(LowerBound=(Type="ERangeBoundTypes::Inclusive",Value=22),'
                                       f'UpperBound=(Type="ERangeBoundTypes::Exclusive",Value={fps + 2}))'}
 
 
-# Graphics quality (medievil.ini ue4_quality): console keeps the PS4 settings; medium and low trade
+# Graphics quality (cgps4.ini ue4_quality): console keeps the PS4 settings; medium and low trade
 # effects for speed on integrated and older graphics cards.
 QUALITY = {
     'console': {},
@@ -264,7 +264,7 @@ QUALITY = {
 
 # Point and spot light shadows at one fixed size per preset, with small lights unshadowed. UE4
 # sizes them by their size on screen, so walking re-creates them constantly; those re-created
-# maps flickered on the port (shadows blinking while moving, MediEvil's outdoor levels).
+# maps flickered on the port (shadows blinking while moving, the earlier UE4 port's outdoor levels).
 # The second number is r.Shadow.RadiusThreshold: shadow casters (objects) smaller than that on
 # screen are left out of whole-scene (point, spot, cascade) shadow maps; it does not cull lights.
 # Every shadowed point light redraws its surroundings six times, and the port's GPU thread keeps
@@ -303,7 +303,7 @@ DEBUG_HUD_EDITS = [
     # SetFrameRateLimit(60.0): EX_FloatConst 60.0 after the call to that import.
     [(bytes.fromhex('1c1dffffff1e00007042'), bytes.fromhex('1c1dffffff1e00000000'), 1),
      (bytes.fromhex('1c19ffffff1e00007042'), bytes.fromhex('1c19ffffff1e00000000'), 1)],
-    # 4K needs the "Native 4K framebuffer pool" patch (patches/MediEvil.xml): the PS4 pool of
+    # 4K needs the "Native 4K framebuffer pool" patch (the earlier port's patch file): the PS4 pool of
     # 128 MB ran out of memory.
     (b'r.SetRes 2560x1440\0', b'r.SetRes 3840x2160\0', 1),
     (b'Cinematic Mode (1440p)\0', b'Cinematic Mode (2160p)\0', 2),
@@ -378,7 +378,7 @@ INFINITE_AMMO_EDITS = [
 ]
 
 
-# Voice language (medievil.ini ue4_voice): the game takes its spoken language from its text
+# Voice language (cgps4.ini ue4_voice): the game takes its spoken language from its text
 # language (GetWWiseLanguageFromLanguageID: LanguageIDToWWiseLanguageMap, else 'English(US)').
 # Both versions ship 15 voice languages. With a voice language chosen, that function skips the map
 # (its JumpIfNot becomes a Jump to the fallback, the condition left as a dead expression) and the
@@ -427,7 +427,7 @@ def edited_asset(game, name, edits):
     return apply_edits(name, read_file(game, name), edits)
 
 
-# Anti-aliasing (medievil.ini ue4_aa, issue #27): the PS4 game uses temporal AA, soft in motion.
+# Anti-aliasing (cgps4.ini ue4_aa, issue #27): the PS4 game uses temporal AA, soft in motion.
 # r.PostProcessAAQuality 0 is off, 1-2 FXAA, 3+ temporal. Temporal upsampling needs temporal AA,
 # so with upscaling active the setting stays temporal.
 ANTI_ALIASING = {'taa': None, 'fxaa': '2', 'off': '0'}
@@ -514,14 +514,14 @@ def apply(game, output='1920x1080', scale=100, quality='console', fps=60, debug_
         values['r.TemporalAA.Upsampling'] = '1'
     if output != '1920x1080':
         values['r.setres'] = output
-    # Effects resolution (medievil.ini effects_resolution): UE4's separate translucency, where the
+    # Effects resolution (cgps4.ini effects_resolution): UE4's separate translucency, where the
     # enemy death effects, smoke and fire draw, at 75 or 50% of the render size, blended in by
     # depth. At 4K several deaths at once cost 2-3 ms of GPU a frame at full size; at 50% none
     # showed (N-19, N-20). 50% at 4K is the PS4's 1080p effect detail. Default 75: the user saw
     # 50% only as slightly less sharp on a 32" 4K OLED up close (N-26).
     if effects in ('75', '50'):
         values['r.SeparateTranslucencyScreenPercentage'] = effects
-    # Anti-aliasing (medievil.ini ue4_aa): temporal (the game's), FXAA or off; below 100% render
+    # Anti-aliasing (cgps4.ini ue4_aa): temporal (the game's), FXAA or off; below 100% render
     # scale the temporal upsampler needs TAA.
     aa_quality = None if scale < 100 else ANTI_ALIASING.get(aa)
     if aa_quality is not None:

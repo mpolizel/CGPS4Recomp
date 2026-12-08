@@ -255,7 +255,7 @@ void Scheduler::ReportProducer(void* caller) {
 #else
     const uintptr_t base = 0;
 #endif
-    std::printf("Scheduler %p: commands recorded from thread '%s' (caller medievil-runtime.exe+%#llx)\n",
+    std::printf("Scheduler %p: commands recorded from thread '%s' (caller cgps4-runtime.exe+%#llx)\n",
                 static_cast<void*>(this), name,
                 static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(caller) - base));
 }
@@ -267,10 +267,10 @@ void Scheduler::ReportStaleRecordData(void* caller) {
 #ifdef _WIN32
         const auto base = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
 #else
-        const uintptr_t base = 0; // medievil-runtime is not position-independent on Linux
+        const uintptr_t base = 0; // cgps4-runtime is not position-independent on Linux
 #endif
         std::printf("Scheduler: a command landed in another chunk than its data (%u times; caller "
-                    "medievil-runtime.exe+%#llx)\n",
+                    "cgps4-runtime.exe+%#llx)\n",
                     n + 1, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(caller) - base));
         std::fflush(stdout);
     }
@@ -308,10 +308,10 @@ report:
     const uintptr_t base = 0;
 #endif
     std::printf("Scheduler: recorded while the draw recorder had queued draws (thread '%s', caller "
-                "medievil-runtime.exe+%#llx)\n",
+                "cgps4-runtime.exe+%#llx)\n",
                 name, static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(caller) - base));
 #ifdef _WIN32
-    // The path that got here: offsets in medievil-runtime.exe, other modules as addresses.
+    // The path that got here: offsets in cgps4-runtime.exe, other modules as addresses.
     void* frames[12]{};
     const USHORT count = RtlCaptureStackBackTrace(1, 12, frames, nullptr);
     for (USHORT i = 0; i < count; ++i) {
@@ -321,7 +321,7 @@ report:
                                                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                             reinterpret_cast<LPCSTR>(frames[i]), &module) &&
                          reinterpret_cast<uintptr_t>(module) == base;
-        std::printf(own ? "  #%u medievil-runtime.exe+%#llx\n" : "  #%u %#llx\n", i,
+        std::printf(own ? "  #%u cgps4-runtime.exe+%#llx\n" : "  #%u %#llx\n", i,
                     static_cast<unsigned long long>(own ? address - base : address));
     }
 #endif

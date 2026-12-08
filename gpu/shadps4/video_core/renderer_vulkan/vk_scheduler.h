@@ -1092,7 +1092,7 @@ private:
     GOW3_CACHE_LINE std::unique_ptr<RecordChunk> record_chunk;
     // gow3: record_chunk and full_chunks are used by one producer at a time, but a second thread
     // recording while KickRecording() had handed the chunk to the recorder (record_chunk briefly
-    // null) wrote into a null chunk: EndRendering crash in a MediEvil level (issue #2). A spin
+    // null) wrote into a null chunk: EndRendering crash in a level of the earlier UE4 port (issue #2). A spin
     // lock (uncontended: one atomic exchange) keeps every use of the chunk whole.
     std::atomic_flag chunk_lock{};
     /// Logs each thread that records into this scheduler, once (diagnostics for issue #2/#12:

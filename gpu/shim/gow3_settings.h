@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // gow3: user settings changed at run time from the in-game menu (gow3_overlay.h) and kept
-// in medievil.ini (GOW3_CONFIG overrides the path). Environment variables override the file at
+// in cgps4.ini (GOW3_CONFIG overrides the path). Environment variables override the file at
 // start. Readers load the atomics every frame; writers are the menu and Load().
 
 #pragma once
@@ -96,31 +96,31 @@ struct Values {
     /// "Apply and restart" (run.py: graphics_options.PERF_SWITCHES).
     std::atomic<bool> perf[12] = {true, true, true, true, true, true, true, true, true, true, true, true};
     bool startup_perf[12] = {true, true, true, true, true, true, true, true, true, true, true, true};
-    /// MediEvil graphics quality and output resolution (UE4QualityKeys / UE4OutputKeys; -1: a
+    /// UE4 graphics quality and output resolution (UE4QualityKeys / UE4OutputKeys; -1: a
     /// value the menu does not list, such as a custom WxH, kept as written). On restart (run.py:
     /// graphics_options, ue4_override).
     int ue4_quality = 2, output_resolution = 4;
     int startup_ue4_quality = 2, startup_output_resolution = 4;
     std::string ue4_quality_raw = "console", output_resolution_raw = "1920x1080";
-    /// MediEvil render scale in percent of the output per side (medievil.ini render_scale,
+    /// UE4 render scale in percent of the output per side (cgps4.ini render_scale,
     /// ParseRenderScale): the value chosen, the one this launch started at (run.py:
     /// ue4_override's r.ScreenPercentage) and the one the game draws at now. Live up to
     /// LiveRenderScaleMax (RequestRenderScale); a larger value applies at the next start.
     int render_scale = 100, startup_render_scale = 100, live_render_scale = 100;
-    /// medievil.ini ue4_aa is "taa" (the default). Not written by the menu: only its notes and
+    /// cgps4.ini ue4_aa is "taa" (the default). Not written by the menu: only its notes and
     /// RestartChanges read it (FXAA / off: a start below 100% still uses temporal AA).
     bool ue4_aa_temporal = true;
-    /// MediEvil effects resolution (UE4EffectsKeys): UE4's separate translucency (enemy death
+    /// UE4 effects resolution (UE4EffectsKeys): UE4's separate translucency (enemy death
     /// effects, smoke, fire) at 100 / 75 / 50% of the render size. Live (in-game menu,
     /// runtime_ue4_request_cvar) and at boot (run.py: ue4_override). The death effects of several
     /// enemies cost 2-3 ms of GPU a frame at 4K (N-19).
     int effects_resolution = 1, startup_effects_resolution = 1; // 75% (N-26)
     std::string effects_resolution_raw = "75";
-    /// MediEvil: UE4 preshadows (r.Shadow.Preshadows; moving objects' shadows from fixed lights),
+    /// UE4: UE4 preshadows (r.Shadow.Preshadows; moving objects' shadows from fixed lights),
     /// switched live through the game's console variable (runtime_ue4_request_cvar). Off: the
     /// heavy Graveyard view stayed at the frame cap (N-25).
     std::atomic<bool> preshadows{true};
-    /// MediEvil graphics settings (UE4LiveOptions): the chosen index (-1 while loading: a missing key or
+    /// UE4 graphics settings (UE4LiveOptions): the chosen index (-1 while loading: a missing key or
     /// an old "preset", resolved from ue4_quality after the file is read); the ones this launch started
     /// with (RestartChanges: the settings that are not live).
     int ue4_live[18] = {};
@@ -162,7 +162,7 @@ int RenderPreset();
 bool ResolutionNeedsRestart();
 /// A startup graphics option differs from the one this launch started with.
 bool GraphicsNeedRestart();
-/// Performance patches (medievil.ini perf_*; launcher > Performance).
+/// Performance patches (cgps4.ini perf_*; launcher > Performance).
 enum PerfPatch {
     PerfHzbOcclusion, PerfNoDecalPrepass, PerfParticleSinglePass, PerfSmallBuffers, PerfTextureMemo,
     PerfLockfreeMemory, PerfCheapFrees, PerfGpuDataNoWaits, Perf4kMemory, PerfLeanBarriers, PerfLeanBinding,
@@ -182,7 +182,7 @@ inline bool PerfOn(PerfPatch patch) {
 inline constexpr const char* UE4QualityKeys[] = {"ultra", "high", "console", "medium", "low"};
 inline constexpr const char* UE4OutputKeys[] = {"display", "3840x2160", "3200x1800", "2560x1440", "1920x1080",
                                                 "1280x720"};
-/// MediEvil render scale (medievil.ini render_scale; launcher > Performance, in-game menu > Applied
+/// UE4 render scale (cgps4.ini render_scale; launcher > Performance, in-game menu > Applied
 /// now): any whole percent from RenderScaleMin to RenderScaleMax, the range of UE4 4.21's temporal
 /// upsampling (resolution fraction 0.5-2). The ini still starts 25-49 (graphics_options.py
 /// parse_render_scale); anything else is 100.
@@ -206,14 +206,14 @@ inline int ScaledSize(int size, int percent) {
     return size * percent / 100;
 }
 inline constexpr const char* UE4EffectsKeys[] = {"100", "75", "50"};
-/// MediEvil graphics settings (research/docs/plan-graphics-settings.md): the same table as
+/// UE4 graphics settings (research/docs/plan-graphics-settings.md): the same table as
 /// scripts/graphics_options.py GRAPHICS_SETTINGS (tests/test_launcher_controls.py checks they match).
 /// Graphics quality sets every one of them (UE4ApplyLevel); the quality shows the level they all match,
 /// else Custom (UE4MatchedLevel). Live ones switch through UE4 console variables at once (in-game menu,
 /// src/runtime_extra.c ue4_cvars[]); the others at the next start (run.py writes every setting into the
 /// override pak). "(PS4 default)" marks the PS4's own value. Values fit the runtime's 15 characters.
 struct UE4LiveOption {
-    const char* key;   ///< medievil.ini; its value is one of `tokens`
+    const char* key;   ///< cgps4.ini; its value is one of `tokens`
     const char* title;
     const char* hint;
     bool live;            ///< switched at once; else at the next start

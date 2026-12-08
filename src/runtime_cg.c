@@ -1,4 +1,4 @@
-/* Concrete Genie: system libraries the game imports that MediEvil did not, answered the way a
+/* Concrete Genie: system libraries the game imports that the earlier UE4 title did not, answered the way a
  * PS4 with no PlayStation VR, camera, Move controllers or PSN connection would answer them.
  * Hardware: initialization succeeds, opening a device fails (nothing attached). PSN: every
  * request fails (offline). System dialogs initialize, never open, and report "initialized". */

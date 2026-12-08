@@ -2,7 +2,7 @@ out/
 __pycache__/
 user/
 *.mp4
-medievil.ini
+cgps4.ini
 fsr4_shaders/
 pgo/
 *.png
@@ -22,8 +22,6 @@ perf.data
 /docs/route_run.log
 mods.json
 patches.json
-!launcher/gow3.png
-!launcher/medievil.png
 
 # Local test/RE output of tools/dev (screenshots, logs, extracted game assets)
 tools/dev/runs/

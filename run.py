@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Windows counterpart of run.sh: prepares the game image and starts medievil-runtime.exe.
+"""Windows counterpart of run.sh: prepares the game image and starts cgps4-runtime.exe.
 
 Same environment variables as run.sh (GOW3_GAME_DIR, GOW3_DATA_DIR, GOW3_PATCHES, GOW3_MODS_*,
-GOW3_USER_DIR, ...). Extra arguments go to medievil-runtime.
+GOW3_USER_DIR, ...). Extra arguments go to cgps4-runtime.
 The in-game "Apply and restart" runs this script again through GOW3_RESTART_COMMAND;
 `--after PID` waits for the previous game process to end first (its GPU device and memory).
 """
@@ -23,7 +23,7 @@ def fail(message):
 
 
 WINDOWS = sys.platform == 'win32'
-RUNTIME = 'medievil-runtime.exe' if WINDOWS else 'medievil-runtime'
+RUNTIME = 'cgps4-runtime.exe' if WINDOWS else 'cgps4-runtime'
 
 
 def wait_for(pid):
@@ -124,9 +124,9 @@ def main():
         print(f"Deck switches: {env['GOW3_DECK_SWITCHES']}", flush=True)
     out = data / 'out'
     out.mkdir(parents=True, exist_ok=True)
-    if not (data / 'medievil.ini').exists() and (data / 'gow3.ini').exists():
-        (data / 'gow3.ini').rename(data / 'medievil.ini')  # settings of builds before 1.1
-    env.setdefault('GOW3_CONFIG', str(data / 'medievil.ini'))
+    if not (data / 'cgps4.ini').exists() and (data / 'gow3.ini').exists():
+        (data / 'gow3.ini').rename(data / 'cgps4.ini')  # settings of builds before 1.1
+    env.setdefault('GOW3_CONFIG', str(data / 'cgps4.ini'))
     # Everything set from here on is derived from the options (GOW3_DERIVED below), including the
     # setdefault()s: the performance patches' off switches, the HZB / stream switches, the engine
     # frame-rate and memory sizes. Before, only a listed few were, so after "Apply and restart" a
@@ -195,7 +195,7 @@ def main():
         fail(f'No eboot.bin in {game} (set GOW3_GAME_DIR to the game folder or its .pkg).')
     # A game update (its patch PKG unpacked beside the game as <folder>-UPDATE, shadPS4's
     # layout) is laid over the game through links: its eboot.bin, sce_sys and patch paks replace
-    # the base files, which stay untouched. medievil.ini game_update=0 (GOW3_GAME_UPDATE=0)
+    # the base files, which stay untouched. cgps4.ini game_update=0 (GOW3_GAME_UPDATE=0)
     # starts the base version.
     update_view = None
     update = Path(str(game.resolve()) + '-UPDATE')
@@ -215,7 +215,7 @@ def main():
     late_dlss = profile.get('ue4_late_dlss')
     if late_dlss:
         # Concrete Genie: render the 3D scene below the output size and let DLSS rebuild it
-        # (medievil.ini cg_render_scale, percent per axis, default 67 = DLSS Quality; 100 = native,
+        # (cgps4.ini cg_render_scale, percent per axis, default 67 = DLSS Quality; 100 = native,
         # DLSS as anti-aliasing only). Only with the DLSS DLLs beside the runtime and the analysed
         # eboot; F9 in the game switches to the game's own upscale.
         import hashlib
@@ -234,7 +234,7 @@ def main():
         except ValueError:
             scale = 67
         cvars = []
-        # medievil.ini ue4_dlss=0 (launcher Settings > Video, or F9 saved): DLSS off from the start.
+        # cgps4.ini ue4_dlss=0 (launcher Settings > Video, or F9 saved): DLSS off from the start.
         wanted = ini_values.get('ue4_dlss', '1').strip() != '0'
         if dlls and known and wanted:
             env.setdefault('GOW3_UE4_DLSS', '1')
@@ -245,7 +245,7 @@ def main():
         else:
             print('DLSS: off (' + ('DLSS DLLs not found' if not dlls else 'unknown game build' if not known
                                    else 'ue4_dlss=0') + ')', flush=True)
-        # Frame rate (medievil.ini cg_fps): the game caps itself at 30 FPS (t.MaxFPS 30 in its
+        # Frame rate (cgps4.ini cg_fps): the game caps itself at 30 FPS (t.MaxFPS 30 in its
         # DefaultGame.ini), which a 100 Hz display shows for 3, 3 and 4 refreshes in turn: judder.
         # auto: the engine runs free (t.MaxFPS 0, its own ceiling ~62) and the present thread
         # releases frames at the display refresh divided by 2 or 3, at most 60 (100 Hz: 50, each
@@ -268,7 +268,7 @@ def main():
             if limit:
                 env.setdefault('GOW3_FPS_LIMIT', str(limit))
             print(f"Frame rate: {env.get('GOW3_FPS_LIMIT', 'unlimited')} FPS (cg_fps={fps})", flush=True)
-        # Output resolution (medievil.ini cg_output: 1080p, 1440p, 4k or WxH, default 1080p): a
+        # Output resolution (cgps4.ini cg_output: 1080p, 1440p, 4k or WxH, default 1080p): a
         # VideoOut of that size and the game's r.SetRes, as from the console. Above 1080p the
         # render target pool grows to 512 MB (patches/ConcreteGenie.xml): a 4K back buffer did
         # not fit in the base PS4's 128 MB, native 4K not in the PS4 Pro's 256 MB.
@@ -303,7 +303,7 @@ def main():
         env.setdefault('GOW3_FPS_CAP', str(engine_fps))
     if profile.get('ue4_render_scale'):
         import ue4_override
-        # The game's output size (medievil.ini output_resolution); the 3D scene's render_scale is in
+        # The game's output size (cgps4.ini output_resolution); the 3D scene's render_scale is in
         # ue4_override.apply.
         width, height = graphics_options.output_size(graphics['output_resolution'])
         output = f'{width}x{height}'
@@ -313,15 +313,8 @@ def main():
         graphics_options.hzb_full_size_environment(env, width, height, int(graphics['render_scale']))
         graphics_options.nav_purge_environment(env)
         graphics_options.particle_single_fixed_environment(env)
-        # HZB occlusion through the runtime's remap (research: T-HZ4, study-hzb-double-buffer.md):
-        # its hooks fit the analysed eboot only. Small read-only buffers the CPU did not write are
-        # bound from VRAM instead of copied every draw (S2, T-S2b). GOW3_HZB_REMAP=0 /
-        # GOW3_STREAM_CLEAN=0: off.
-        from patches import (eboot_matches as hzb_eboot_matches, game_app_version as hzb_version,
-                             game_profile as hzb_profile, game_title_id as hzb_title)
-        known = hzb_profile(hzb_title(game), hzb_version(game))  # 01.00 and 01.02: src/hzb_hook.h
-        if known and known[3] and hzb_eboot_matches(game, known):
-            env.setdefault('GOW3_HZB_REMAP', '1')
+        # Small read-only buffers the CPU did not write are bound from VRAM instead of copied
+        # every draw (S2, T-S2b). GOW3_STREAM_CLEAN=0: off.
         env.setdefault('GOW3_STREAM_CLEAN', '1')
     for key, value in profile['env'].items():
         env.setdefault(key, value)
@@ -388,7 +381,7 @@ def main():
         if patched:
             # The patch notes give the direct memory and VBlank rate the selected patches need.
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
-            # medievil.ini decides the resolution and frame rate patches (in-game menu, launcher).
+            # cgps4.ini decides the resolution and frame rate patches (in-game menu, launcher).
             if not profile_ue4 and profile[1].name not in ('ConcreteGenie.xml',):
                 # God of War III's resolution / frame rate patch names
                 names = graphics_options.patch_names(names, graphics)

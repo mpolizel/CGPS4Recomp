@@ -3,7 +3,7 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 mkdir -p out
 # Windows: MSYS2 CLANG64 (packages in packaging/windows/README.md). The GPU library is static
-# there and CMake links medievil-runtime.exe as well; no PGO (GCC-only flags). ThinLTO on by default
+# there and CMake links cgps4-runtime.exe as well; no PGO (GCC-only flags). ThinLTO on by default
 # (GOW3_LTO=OFF disables it): stage B per draw equal or slightly better, t-lto-a1/b, 2026-10-30.
 case $(uname -s) in
 MINGW*|MSYS*)
@@ -25,12 +25,12 @@ MINGW*|MSYS*)
         -DGOW3_LTO="${GOW3_LTO:-ON}" -DGOW3_CACHELINE_PADDING="${GOW3_CACHELINE_PADDING:-ON}" \
         -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ >/dev/null
     echo "GPU library and loader: LTO ${GOW3_LTO:-ON}"
-    if ! ninja -C out/gpu medievil-runtime medievil-gpu-check medievil-play > out/gpu-build.log 2>&1; then
+    if ! ninja -C out/gpu cgps4-runtime cgps4-gpu-check > out/gpu-build.log 2>&1; then
         grep -v '^\[' out/gpu-build.log | tail -40 >&2
         echo 'Build failed (full log: out/gpu-build.log)' >&2; exit 1
     fi
-    cp out/gpu/medievil-runtime.exe out/gpu/medievil-gpu-check.exe out/gpu/medievil-play.exe out/
-    echo "Built $PWD/out/medievil-runtime.exe"
+    cp out/gpu/cgps4-runtime.exe out/gpu/cgps4-gpu-check.exe out/
+    echo "Built $PWD/out/cgps4-runtime.exe"
     exit 0
     ;;
 esac
@@ -56,14 +56,14 @@ read -r -a libraries <<< "$(pkg-config --libs vulkan sdl3 libavcodec libavutil l
 # GPU library (shadPS4 video core + drivers), built by CMake.
 # GOW3_PGO: generate (instrumented build that writes pgo/ while the game runs), use, off.
 # Default: use the profile in pgo/ when there is one. GOW3_LTO=OFF disables link-time optimization.
-# GOW3_STATIC_GPU (default ON): CMake links the library into medievil-runtime as on Windows (direct
+# GOW3_STATIC_GPU (default ON): CMake links the library into cgps4-runtime as on Windows (direct
 # calls and TLS, one ThinLTO unit with the runtime C). OFF: out/gpu/libgow3gpu.so, linked below.
 static=ON
 case ${GOW3_STATIC_GPU:-ON} in OFF|off|0|NO|no|FALSE|false) static=OFF ;; esac
 # GOW3_CPU_LEVEL=v3 (study-deck-build-optimization.md S1; impl-deck-build-sched-pool.md): host code
 # for x86-64-v3 CPUs (AVX2, BMI2, FMA), tuned for Zen 2 (Steam Deck), linked with lld; static GPU
 # library only, built in out/gpu-v3 so the default tree (out/gpu) stays incremental. out/cpu-level
-# names the flavour of out/medievil-runtime for appimage.sh (absent: the default, any x86-64 CPU).
+# names the flavour of out/cgps4-runtime for appimage.sh (absent: the default, any x86-64 CPU).
 cpu_level=${GOW3_CPU_LEVEL:-}
 case $cpu_level in ''|v3) ;; *) echo "GOW3_CPU_LEVEL: empty or v3, not '$cpu_level'" >&2; exit 1 ;; esac
 build=out/gpu
@@ -93,7 +93,7 @@ cmake -S gpu -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DGOW3_PGO="
 echo "GPU library: PGO $pgo, LTO ${GOW3_LTO:-ON}, static $static, CPU level ${cpu_level:-baseline}"
 targets=(gow3gpu)
 if [[ $static == ON ]]; then
-    targets=(medievil-runtime)
+    targets=(cgps4-runtime)
     if [[ ${1:-} == --test ]]; then targets+=(runtime-test sema-test); fi
 fi
 # A failed GPU build must stop here: an older library or runtime would otherwise be used silently.
@@ -112,16 +112,16 @@ if [[ ! -f out/libatrac9.a || -n $(find third_party/LibAtrac9/C/src -newer out/l
     ar rcs out/libatrac9.a out/atrac9/*.o
 fi
 if [[ $static == ON ]]; then
-    cp "$build/medievil-runtime" out/
+    cp "$build/cgps4-runtime" out/
     # A shared library left by an earlier GOW3_STATIC_GPU=OFF build is not used; nothing may package it.
     rm -f out/gpu/libgow3gpu.so
 else
-    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -no-pie "${includes[@]}" -I. -Isrc src/probe.c "${runtime[@]}" src/vulkan_smoke.c out/libatrac9.a -lm "${gpu[@]}" "${libraries[@]}" -o out/medievil-runtime
+    "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread -no-pie "${includes[@]}" -I. -Isrc src/probe.c "${runtime[@]}" src/vulkan_smoke.c out/libatrac9.a -lm "${gpu[@]}" "${libraries[@]}" -o out/cgps4-runtime
 fi
 if [[ -n $cpu_level ]]; then echo "x86-64-$cpu_level" > out/cpu-level; else rm -f out/cpu-level; fi
-echo "Built $PWD/out/medievil-runtime"
+echo "Built $PWD/out/cgps4-runtime"
 # GPU check for run.sh (live_resolution=auto): links only the Vulkan loader.
-"$CC" -std=c11 -O2 -Wall -Wextra -Werror tools/gpu_capabilities.c "${libraries[@]}" -o out/medievil-gpu-check
+"$CC" -std=c11 -O2 -Wall -Wextra -Werror tools/gpu_capabilities.c "${libraries[@]}" -o out/cgps4-gpu-check
 if [[ ${1:-} == --test ]]; then
     "$CC" -std=c11 -O2 -g -Wall -Wextra -Werror -pthread "${includes[@]}" -I. -Isrc tests/test_pad.c "${libraries[@]}" -o out/pad-test
     out/pad-test

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // The UE4 engine version's View uniform buffer layout and the shaders the UE4 hooks (frame map,
 // motion vectors, DLSS) look for. GOW3_UE4_ENGINE=4.17 (Concrete Genie, run.py's game profile)
-// selects UE 4.17's; anything else UE 4.21's (MediEvil).
+// selects UE 4.17's; anything else UE 4.21's (the earlier UE4 port).
 //
 // UE 4.17 (Concrete Genie, capture of the title screen at 50% render scale, 2026-12-07): a
 // 2800-byte View buffer; ClipToPrevClip, TemporalAAJitter and ViewSizeAndInvSize sit 64 bytes

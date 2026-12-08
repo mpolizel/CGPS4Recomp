@@ -81,7 +81,7 @@ LeakState leak;
 std::mutex leak_mutex;
 
 /// Once a frame (sceGnmSubmitDone). Bloodborne 0.7 counts its game's live heap allocations
-/// (wrappers on Bloodborne's malloc); MediEvil's heaps sit on the runtime's direct, flexible and
+/// (wrappers on Bloodborne's malloc); the earlier UE4 port's heaps sit on the runtime's direct, flexible and
 /// pool memory, so this watches their sum: after a warm-up of 600 frames, growth over the lowest
 /// value seen. Level loads move it too, so by default it only reports (Report()).
 void WatchOverlapLeak() {

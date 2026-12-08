@@ -81,7 +81,7 @@ std::string NonZeroTexels(const u8* data, u64 size, u32 max) {
 
 namespace {
 // gow3: GOW3_TEXCACHE_STATS=1 (diagnostics): what the cache does per 5 s, printed after a
-// submission's collector run. MediEvil lost FPS the longer a level was played and a restart
+// submission's collector run. The earlier UE4 port lost FPS the longer a level was played and a restart
 // restored it: these show which part grows. Off: one load per counter.
 struct CacheStats {
     std::atomic<u64> fast_lookups, slow_lookups, slow_candidates, overlaps, expands, registered,
@@ -440,7 +440,7 @@ void TextureCache::CancelReadbacks(VAddr address, u64 size) {
 void TextureCache::ProcessDownloadImages() {
     GOW3_SECTION(EndOfPipe);
     if (deferred_readbacks) {
-        // gow3: most ends of pipe (MediEvil: ~3 a frame, ~5 tiny readbacks a frame) have no image
+        // gow3: most ends of pipe (the earlier UE4 port: ~3 a frame, ~5 tiny readbacks a frame) have no image
         // to download and no copy ready to publish; the host copy wait below then protects
         // nothing, yet it was ~20% of the draw recording thread in heavy views (P2a). Those skip
         // it; every end of pipe with readback work still waits (skipping those broke the torches,
@@ -1363,7 +1363,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
             return {ExpandImage(image_info, cache_image_id), -1, -1};
         }
 
-        // gow3: MediEvil's colour grading LUT and translucency lighting volumes switched
+        // gow3: The earlier UE4 port's colour grading LUT and translucency lighting volumes switched
         // between a 2D array (render target) and a 3D image (texture) several times a frame,
         // each switch a full re-upload from guest memory: about 2 GB/s over PCIe (T-C1). The
         // 3D image serves the slices through a 2D array view (V3; upstream 1.3.4 has the same
@@ -1775,7 +1775,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
     if (!image_id) {
         if (CacheStatsEnabled()) {
             // Which images are created, and how many were freed by a guest unmap shortly before
-            // (MediEvil: hundreds per frame while panning, T-M1b).
+            // (the earlier UE4 port: hundreds per frame while panning, T-M1b).
             if (const auto it = unmapped_recently.find(RecreateKey(info)); it != unmapped_recently.end()) {
                 CACHE_STAT(recreated, 1);
                 CACHE_STAT(recreated_bytes, info.guest_size);
@@ -1813,7 +1813,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
                       std::format(" for use as {}", b < 5 ? bindings[b] : "?"));
         }
         // gow3: UE4 takes render targets from pool memory it decommits while a pass is unused
-        // and commits again when it is needed (MediEvil: the first torch in view); the guest
+        // and commits again when it is needed (the earlier UE4 port: the first torch in view); the guest
         // memory there holds nothing the GPU needs to load (T-R1: 64 + 32 MiB uploaded per torch
         // coming into view, a 20 ms frame).
         // gow3 GOW3_NEW_IMAGES_UNDEFINED (default on; 0: only the unmap / GPU-freed cases): every
@@ -2118,7 +2118,7 @@ void TextureCache::RefreshImage(Image& image, std::source_location caller) {
     CACHE_STAT(refreshes, 1);
     CACHE_STAT(refresh_bytes, image.info.guest_size);
     if (CacheStatsEnabled()) {
-        // Which images are uploaded again and why (MediEvil: ~100 MB in one frame when a torch
+        // Which images are uploaded again and why (the earlier UE4 port: ~100 MB in one frame when a torch
         // comes into view, for 3 new images).
         const ImageInfo& info = image.info;
         const char* why = True(image.flags & ImageFlagBits::CpuDirty)        ? "CPU dirty"

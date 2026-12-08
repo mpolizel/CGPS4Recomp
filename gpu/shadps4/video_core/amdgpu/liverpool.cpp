@@ -123,7 +123,7 @@ void Liverpool::ProcessCommands() {
         // gow3: commands touch the caches and record into the scheduler (readbacks: DownloadMemory
         // copies and Finish()es), so the draw recording thread must be idle. Drained per command:
         // draining only when the first check saw one let a command that arrived between the two
-        // checks run beside the recording thread, two threads in the scheduler (MediEvil: hang in
+        // checks run beside the recording thread, two threads in the scheduler (the earlier UE4 port: hang in
         // WaitHostCopies, a draw split across command buffers crashing in vkCmdDrawIndexed).
         // Same fix as the Bloodborne port's 0.3 (4d4d208).
         if (rasterizer) {
@@ -668,7 +668,7 @@ void RunWriteData(Vulkan::Rasterizer& rasterizer, const u8* data) {
     GOW3_SECTION(TaskWriteData);
     const auto* header = reinterpret_cast<const PM4Header*>(data);
     const auto* write_data = reinterpret_cast<const PM4CmdWriteData*>(data);
-    // gow3 W3 (T-W3): MediEvil writes two "done" flags a frame (value 1, 4 bytes, user memory at
+    // gow3 W3 (T-W3): The earlier UE4 port writes two "done" flags a frame (value 1, 4 bytes, user memory at
     // 0x6d2a4c88/90); each waited ~0.45 ms on stage B for the fences deferred to the Vulkan
     // recording thread. Like those fences (E1), a small write outside direct memory (where GPU
     // resources and command-processor labels live, >= 0x10'0000'0000) is made by that thread
@@ -1855,7 +1855,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 }
                 if (vo_port->IsVoLabel(wait_addr) &&
                     num_submits == mapped_queues[GfxQueueId].submits.size()) {
-                    // gow3 (spacepepperoni/medievil_ps4_Linux 6ef7566, from the Uncharted Linux
+                    // gow3 (the upstream Linux port 6ef7566, from the Uncharted Linux
                     // fork): a display buffer the presenter has released already needs no drain;
                     // stage B goes on with the previous frame while this one is decoded. Ours
                     // adds one check: the value in memory is the one this point of the stream

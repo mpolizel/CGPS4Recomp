@@ -169,7 +169,7 @@ Presenter::Presenter(Frontend::WindowSDL& window_, AmdGpu::Liverpool* liverpool_
                               EmulatorSettings.IsPipelineCacheEnabled();
     const bool capture_only = EmulatorSettingsImpl::Flag("GOW3_PIPELINE_BINARY_ISOLATED", false) &&
                               EmulatorSettingsImpl::Flag("GOW3_PIPELINE_CAPTURE_ONLY", false);
-    // MediEvil keeps the on-demand start: the background warm-up of the Uncharted port (pipelines
+    // UE4 keeps the on-demand start: the background warm-up of the Uncharted port (pipelines
     // built from the cache during the title screen) drew levels black with red outlines here
     // (the Graveyard, 29 Oct 2026; validation: descriptor layouts missing bindings).
     if (UseOnDemandPipelines(binary_cache, instance.GetPipelineBinaryGlobalKey().keySize != 0,
@@ -359,7 +359,7 @@ static vk::Format GetFrameViewFormat(const Libraries::VideoOut::PixelFormat form
     return {};
 }
 
-// MediEvil: F12 screenshot of the game's picture as a PNG (GOW3_SCREENSHOT_DIR), encoded on a
+// UE4: F12 screenshot of the game's picture as a PNG (GOW3_SCREENSHOT_DIR), encoded on a
 // thread of its own once the GPU is done (a 4K PNG takes a moment).
 static void SaveScreenshot(const Instance& instance, Scheduler& scheduler, vk::CommandBuffer cmdbuf,
                            vk::Image image, vk::ImageLayout layout, u32 w, u32 h, vk::Format format) {
@@ -397,7 +397,7 @@ static void SaveScreenshot(const Instance& instance, Scheduler& scheduler, vk::C
     localtime_r(&now, &local);
 #endif
     char stamp[64];
-    std::strftime(stamp, sizeof(stamp), "MediEvil_%Y%m%d_%H%M%S", &local);
+    std::strftime(stamp, sizeof(stamp), "ConcreteGenie_%Y%m%d_%H%M%S", &local);
     scheduler.DeferPriorityOperation([allocator = instance.GetAllocator(), buffer, allocation, info, w, h,
                                       bgra, a2r10, a2b10, dir, name = std::string{stamp}] {
         vmaInvalidateAllocation(allocator, allocation, 0, VK_WHOLE_SIZE);

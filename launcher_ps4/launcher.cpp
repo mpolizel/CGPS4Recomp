@@ -11,7 +11,7 @@
  * Packages (.pkg) are unpacked by scripts/launcher_backend.py, which sorts them by their
  * param.sfo CATEGORY: the game, its update (<TITLE_ID>-UPDATE, laid over the game by run.py)
  * or additional content. The game starts through run.py with the settings stored in its
- * config file (medievil.ini keys), which this menu edits.
+ * config file (cgps4.ini keys), which this menu edits.
  *
  * Keyboard: arrows, Enter/Space (OK), Esc/Backspace (back), F11 (full screen).
  * Controller (XInput): D-pad or left stick, A = OK, B = back, Start = start the game.
@@ -114,7 +114,7 @@ static void find_port()
     if (g_port.empty()) g_port = parent_dir(exe);
     g_games_dir = launcher_get(L"Games", g_port + L"\\games");
     g_data_dir = launcher_get(L"Data", g_port);
-    g_config = launcher_get(L"Config", g_data_dir + L"\\medievil.ini");
+    g_config = launcher_get(L"Config", g_data_dir + L"\\cgps4.ini");
 }
 
 // The menu language: [UI] Language= in launcher_ps4.ini (a code from kLangs); English until chosen.
@@ -704,7 +704,15 @@ static std::wstring g_toast_tag;   // the newer release announced
 static float g_news_scroll = 0;
 static int g_update_btn = 0;
 
-static std::wstring update_repo() { return trim(launcher_get(L"Repo", L"", L"Updates")); }
+// The port's releases: github.com/mpolizel/CGPS4Recomp, unless launcher_ps4.ini names another
+// repository ([Updates] Repo=owner/name; Repo=none turns the check off).
+static const wchar_t kDefaultRepo[] = L"mpolizel/CGPS4Recomp";
+static std::wstring update_repo()
+{
+    std::wstring r = trim(launcher_get(L"Repo", L"", L"Updates"));
+    if (r.empty()) return kDefaultRepo;
+    return r == L"none" ? L"" : r;
+}
 
 // "v1.2.3" / "1.2" -> comparable number (digits 0-9 per part, as the port numbers versions).
 static long long version_value(const std::wstring& v)

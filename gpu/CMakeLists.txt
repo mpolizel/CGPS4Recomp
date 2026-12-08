@@ -174,12 +174,12 @@ set(COMMON
 file(GLOB AVPLAYER CONFIGURE_DEPENDS shadps4/core/libraries/avplayer/*.cpp)
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET libavformat libavcodec libavutil libswscale libswresample)
 file(GLOB SHIM_SOURCES CONFIGURE_DEPENDS shim/*.cpp shim/*/*.cpp)
-# Windows: a DLL cannot leave the runtime_* symbols for medievil-runtime.exe to resolve, so the
+# Windows: a DLL cannot leave the runtime_* symbols for cgps4-runtime.exe to resolve, so the
 # library is static there and linked into the executable. Linux: the same with GOW3_STATIC_GPU
 # (default; study-deck-platform-optimization.md B1): calls between the runtime and the library
 # and inside the library are direct instead of through the PLT, thread_locals are local-exec, and
 # the runtime C joins the library's ThinLTO unit. OFF: libgow3gpu.so, linked by build.sh.
-option(GOW3_STATIC_GPU "Link gow3gpu into medievil-runtime (Linux; always on Windows)" ON)
+option(GOW3_STATIC_GPU "Link gow3gpu into cgps4-runtime (Linux; always on Windows)" ON)
 if (WIN32 OR GOW3_STATIC_GPU)
     set(GOW3GPU_KIND STATIC)
 else()
@@ -204,7 +204,7 @@ set_source_files_properties(shim/gow3_overlay.cpp PROPERTIES
 target_include_directories(gow3gpu PRIVATE shim shadps4 ${SHADER_INCLUDE} third_party/gcn/include third_party/half/include)
 target_compile_definitions(gow3gpu PRIVATE BOOST_ASIO_STANDALONE NDEBUG)
 target_compile_options(gow3gpu PRIVATE -Wno-deprecated-declarations -Wno-missing-field-initializers)
-# Runtime symbols (runtime_memory_*, runtime_process_*) resolve against medievil-runtime.
+# Runtime symbols (runtime_memory_*, runtime_process_*) resolve against cgps4-runtime.
 if (NOT WIN32)
     if (GOW3GPU_KIND STREQUAL "SHARED")
         target_link_options(gow3gpu PRIVATE -Wl,--allow-shlib-undefined)
@@ -213,10 +213,10 @@ if (NOT WIN32)
         # PLT stub (impl-deck-cpu-bundle.md, static GPU library).
         target_compile_options(gow3gpu PRIVATE -fno-plt)
     endif()
-    # gow3 (spacepepperoni/medievil_ps4_Linux 7800f32, impl-deck-cpu-bundle.md D1): the library's
+    # gow3 (the upstream Linux port 7800f32, impl-deck-cpu-bundle.md D1): the library's
     # thread_locals in the static TLS block, reached by a fixed offset from %fs instead of a
     # __tls_get_addr call per access (~3% of the draw recording thread on Linux). Valid because
-    # medievil-runtime and the tests link the library at start (DT_NEEDED, never dlopen'd): its
+    # cgps4-runtime and the tests link the library at start (DT_NEEDED, never dlopen'd): its
     # TLS is sized into the initial block, so glibc's dlopen surplus does not limit it. Linked
     # statically (GOW3_STATIC_GPU), the accesses become local-exec.
     target_compile_options(gow3gpu PRIVATE -ftls-model=initial-exec)
@@ -253,15 +253,15 @@ if (GOW3GPU_KIND STREQUAL "STATIC")
 endif()
 if (WIN32)
     enable_language(RC)
-    add_executable(medievil-runtime ../src/probe.c ${GOW3_RUNTIME} ../src/compat_win.c ../src/vulkan_smoke.c
-        ../packaging/windows/medievil-runtime.rc)
-    set_target_properties(medievil-runtime PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
-    target_compile_options(medievil-runtime PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Werror -Wno-unknown-warning-option -Wno-unused-but-set-global>)
-    target_include_directories(medievil-runtime PRIVATE .. ../src)
-    target_link_libraries(medievil-runtime PRIVATE gow3gpu atrac9 onecore bcrypt ws2_32 -pthread)
+    add_executable(cgps4-runtime ../src/probe.c ${GOW3_RUNTIME} ../src/compat_win.c ../src/vulkan_smoke.c
+        ../packaging/windows/cgps4-runtime.rc)
+    set_target_properties(cgps4-runtime PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
+    target_compile_options(cgps4-runtime PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Werror -Wno-unknown-warning-option -Wno-unused-but-set-global>)
+    target_include_directories(cgps4-runtime PRIVATE .. ../src)
+    target_link_libraries(cgps4-runtime PRIVATE gow3gpu atrac9 onecore bcrypt ws2_32 -pthread)
     # The PS4 range (64 GiB - 1 TiB) must stay free: no high-entropy ASLR for heaps and stacks.
     # The guest main thread runs on the process stack: 16 MiB, committed (no stack probes).
-    target_link_options(medievil-runtime PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
+    target_link_options(cgps4-runtime PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
     # gow3: runtime unit tests (ninja -C out/gpu mp3-test videodec-test services-test).
     add_executable(mp3-test EXCLUDE_FROM_ALL ../tests/test_mp3.c ../src/runtime_mp3.c ../src/compat_win.c)
     add_executable(videodec-test EXCLUDE_FROM_ALL ../tests/test_videodec.c ../src/compat_win.c)
@@ -277,12 +277,8 @@ if (WIN32)
     target_compile_options(pad-map-test PRIVATE -UNDEBUG -Wall -Wextra -Werror)
     target_include_directories(pad-map-test PRIVATE .. ../src)
     target_link_libraries(pad-map-test PRIVATE PkgConfig::SDL3 bcrypt -pthread)
-    add_executable(medievil-gpu-check ../tools/gpu_capabilities.c ../packaging/windows/medievil-gpu-check.rc)
-    target_link_libraries(medievil-gpu-check PRIVATE Vulkan::Vulkan)
-    # "Play God of War III.exe": the game with the launcher's saved settings, no launcher window.
-    add_executable(medievil-play WIN32 ../packaging/windows/play.c ../packaging/windows/play.rc)
-    target_compile_options(medievil-play PRIVATE -municode)
-    target_link_options(medievil-play PRIVATE -municode)
+    add_executable(cgps4-gpu-check ../tools/gpu_capabilities.c ../packaging/windows/cgps4-gpu-check.rc)
+    target_link_libraries(cgps4-gpu-check PRIVATE Vulkan::Vulkan)
 elseif (GOW3_STATIC_GPU)
     # Linux: build.sh's runtime flags (C11, asserts on: no NDEBUG). -no-pie keeps the brk heap
     # below 1 TiB (src/probe.c); -rdynamic keeps host function names in the fault and thread dumps
@@ -295,7 +291,7 @@ elseif (GOW3_STATIC_GPU)
         target_link_libraries(${name} PRIVATE gow3gpu atrac9 Vulkan::Vulkan m -pthread)
         target_link_options(${name} PRIVATE -no-pie -rdynamic)
     endfunction()
-    gow3_runtime_executable(medievil-runtime ../src/probe.c ../src/vulkan_smoke.c)
+    gow3_runtime_executable(cgps4-runtime ../src/probe.c ../src/vulkan_smoke.c)
     gow3_runtime_executable(runtime-test ../tests/test_runtime.c)
     gow3_runtime_executable(sema-test ../tests/test_sema.c)
     set_target_properties(runtime-test sema-test PROPERTIES EXCLUDE_FROM_ALL ON)

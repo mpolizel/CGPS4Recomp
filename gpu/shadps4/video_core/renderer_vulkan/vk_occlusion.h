@@ -51,7 +51,7 @@ public:
     /// O3: true once when a render pass ends and the oldest event not submitted yet waited at
     /// least GOW3_OCCLUSION_SUBMIT_US (default 1000 us; 0: off): the recording thread submits
     /// before its next command, so queries reach the GPU without waiting for the game's next
-    /// submission (T-O2d: 2.6-3.0 ms). Not at every pass with an event: MediEvil draws each query
+    /// submission (T-O2d: 2.6-3.0 ms). Not at every pass with an event: The earlier UE4 port draws each query
     /// box in its own render pass, and a submission per pass (~128 a frame) cost more than it
     /// saved (T-O3).
     bool TakeSubmitWanted() {

@@ -2398,7 +2398,7 @@ s32 PS4_SYSV_ABI sceGnmSubmitDone() {
         // `decode` lock): no lock to arm. This waits until the GPU has finished the frames before
         // (as the console's lock would make it wait), then this frame's submissions are counted
         // from 0: the first GOW3_SUBMIT_AHEAD go straight through (gow3_gpu_fences.cpp). A frame
-        // is one sceGnmSubmitDone to the next: MediEvil calls it once per flip (Deck run 9:
+        // is one sceGnmSubmitDone to the next: The earlier UE4 port calls it once per flip (Deck run 9:
         // 343 calls in a 5 s window of 68.6 FPS).
         if (Gow3Stats::enabled) {
             ++Gow3FenceStats::lock_done_calls;
