@@ -9,6 +9,15 @@ and a runtime written for these ports replaces the PS4 system libraries, so ther
 emulator. The graphics run on the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core,
 which recompiles the game's shaders and translates its GPU commands to Vulkan.
 
+> **NVIDIA DLSS included for NVIDIA RTX graphics cards.** On an RTX card the game can render
+> below the output resolution and rebuild the image with DLSS (Quality, Balanced, Performance or
+> DLAA): sharper and faster. NVIDIA's DLSS library is downloaded from NVIDIA once you accept
+> NVIDIA's license. Other graphics cards play without DLSS.
+
+> [!IMPORTANT]
+> **The VR version is not available yet.** This port plays the main game on a regular screen.
+> The PlayStation VR modes (VR Experience and Free Paint) are not supported for now.
+
 > **No game files are included.** You need your own copy of Concrete Genie (CUSA11834) as PS4
 > packages (.pkg): the game, and optionally its 01.07 update and add-ons. This project is not
 > affiliated with Sony Interactive Entertainment or Pixelopus. Concrete Genie is a trademark of
@@ -28,6 +37,7 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 - **Painting without a motion sensor**: the game aims the brush with the DualShock 4's gyroscope;
   on other controllers the right stick stands in for it.
 - **Display modes**: window, borderless full screen or exclusive full screen; VSync; FPS counter.
+- **Not yet**: the PlayStation VR modes (VR Experience and Free Paint).
 
 ## Requirements
 
