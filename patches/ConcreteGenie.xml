@@ -45,4 +45,28 @@
             <Line Type="bytes" Address="0x011d7e41" Value="00000018"/>
         </PatchList>
     </Metadata>
+    <!-- 0x2c03ca0 (a render-thread leaf that writes a dynamic index buffer, 16-bit indices, and
+         stores the count at out+0xa8) keeps its locals, the out pointer among them, at
+         rbp-0x2c..rbp-0x40: below rsp, in the System V red zone. The index buffer is GPU memory
+         the renderer write-protects; Windows dispatches the write fault on the same stack, below
+         rsp, and overwrote the locals: "write access to 00000000000000a8 at guest offset
+         0x2c03ecf" on RenderThread 1, at random in play. The function now reserves them: the
+         out pointer's 4-byte store becomes push rax, push rax, push rsi (rsi lands at rbp-0x40,
+         rsp at rbp-0x40), and the epilogue restores rsp from rbp in the padding after it. -->
+    <Metadata Title="Concrete Genie"
+              Name="Index writer stack frame"
+              Note="Fixes a random render thread crash (null write at 0x2c03ecf): a function's locals sat below the stack pointer, where Windows fault handling overwrote them."
+              Author="medievil_pc"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="true">
+        <PatchList>
+            <!-- was mov [rbp-0x40], rsi (48 89 75 c0): push rax; push rax; push rsi; nop -->
+            <Line Type="bytes" Address="0x03003cb5" Value="50505690"/>
+            <!-- was pop rbx .. ret, then nop padding: lea rsp, [rbp-0x28]; pop rbx; pop r12;
+                 pop r13; pop r14; pop r15; pop rbp; ret -->
+            <Line Type="bytes" Address="0x03003ed9" Value="488d65d85b415c415d415e415f5dc3"/>
+        </PatchList>
+    </Metadata>
 </Patch>

@@ -31,7 +31,10 @@ CONCRETE_GENIE = {
             # 0x2000000000, 0x3000000000): runtime_memory.c search_base().
             'GOW3_VA_SEARCH_BASE': '0x8000000000',
             # UE 4.17's View buffer layout and passes for the UE4 hooks (vk_ue4_view.h).
-            'GOW3_UE4_ENGINE': '4.17'},
+            'GOW3_UE4_ENGINE': '4.17',
+            # Painting aims with the pad's motion sensor: the right stick stands in for it
+            # (runtime_pad.c) on pads without one.
+            'GOW3_PAD_STICK_GYRO': '1'},
     # DLSS upscaling (run.py): the 3D scene renders at the render scale and DLSS rebuilds the
     # output size at the game's own upscale. The PlayStation VR plugin sets r.ScreenPercentage by
     # code, so the runtime sets it as from the console (GOW3_UE4_FORCE_CVARS) through its

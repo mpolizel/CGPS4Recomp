@@ -17,6 +17,7 @@
 #include <SDL3/SDL.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <math.h>
 
 #define ERR_INVALID_ARG ((int32_t)0x80920001)
 #define ERR_INVALID_HANDLE ((int32_t)0x80920003)
@@ -452,6 +453,7 @@ static uint32_t list_buttons(void) {
     pthread_mutex_unlock(&lock);
     return buttons;
 }
+static void apply_stick_gyro(PadData *d);
 static void sample(PadData *d) {
     sample_host(d);
     if (gow3gpu_overlay_captures_input()) { hold_after_capture=1; return; }
@@ -469,6 +471,58 @@ static void sample(PadData *d) {
         if (d->buttons) d->buttons=0;
         else hold_after_capture=0;
     }
+    apply_stick_gyro(d);
+}
+
+
+/* GOW3_PAD_STICK_GYRO=1 (Concrete Genie's game profile): the right stick stands in for the motion
+ * sensor that pads without one (Xbox) lack. Held, it turns a virtual controller (yaw, pitch, each
+ * within +-1 rad) at up to GYRO_RATE rad/s; the state reports that orientation, the turn rate as
+ * angular velocity and gravity in the pad's frame (x right, y up, z toward the player).
+ * scePadResetOrientation re-centres it (the game's "press triangle to re-center the cursor"). The
+ * game's own option (Motion Sensor Function: Right Stick) still reads the stick as a stick. */
+#define GYRO_RATE 1.2f
+#define GYRO_LIMIT 1.0f
+static struct { float yaw, pitch; uint64_t last_us; int on; } stick_gyro={0,0,0,-1};
+static float gyro_axis(uint8_t v) {
+    float a=((float)v-128.0f)/127.0f;
+    if (a>1.0f) a=1.0f;
+    if (a<-1.0f) a=-1.0f;
+    const float dead=0.12f;
+    if (fabsf(a)<dead) return 0.0f;
+    return (a-copysignf(dead,a))/(1.0f-dead);
+}
+static float gyro_clamp(float v) { return v<-GYRO_LIMIT ? -GYRO_LIMIT : v>GYRO_LIMIT ? GYRO_LIMIT : v; }
+static void apply_stick_gyro(PadData *d) {
+    if (stick_gyro.on<0) {
+        const char *env=getenv("GOW3_PAD_STICK_GYRO");
+        stick_gyro.on=env && env[0]=='1';
+        if (stick_gyro.on) puts("Runtime: right stick drives the motion sensor (GOW3_PAD_STICK_GYRO)");
+    }
+    if (!stick_gyro.on) return;
+    const uint64_t now=d->timestamp;
+    float dt=stick_gyro.last_us ? (float)(now-stick_gyro.last_us)*1e-6f : 0.0f;
+    stick_gyro.last_us=now;
+    if (dt<0.0f || dt>0.1f) dt=0.0f;
+    /* Stick right: the front turns right (negative about y); stick up: the front tilts up
+     * (positive about x). */
+    float yaw_rate=-gyro_axis(d->right_x)*GYRO_RATE, pitch_rate=-gyro_axis(d->right_y)*GYRO_RATE;
+    const float yaw=gyro_clamp(stick_gyro.yaw+yaw_rate*dt), pitch=gyro_clamp(stick_gyro.pitch+pitch_rate*dt);
+    if (dt>0.0f) { yaw_rate=(yaw-stick_gyro.yaw)/dt; pitch_rate=(pitch-stick_gyro.pitch)/dt; }
+    stick_gyro.yaw=yaw; stick_gyro.pitch=pitch;
+    /* q = yaw about y, then pitch about the turned x */
+    const float cy=cosf(yaw*0.5f), sy=sinf(yaw*0.5f), cp=cosf(pitch*0.5f), sp=sinf(pitch*0.5f);
+    d->orientation[0]=cy*sp; d->orientation[1]=sy*cp; d->orientation[2]=-sy*sp; d->orientation[3]=cy*cp;
+    d->angular_velocity[0]=pitch_rate; d->angular_velocity[1]=yaw_rate; d->angular_velocity[2]=0.0f;
+    /* world up (0,1,0) in the pad's frame: R^T up with R = Ry(yaw) Rx(pitch) */
+    d->acceleration[0]=0.0f; d->acceleration[1]=cosf(pitch); d->acceleration[2]=-sinf(pitch);
+}
+static ABI int32_t pad_reset_orientation(int32_t handle) {
+    if (handle!=PAD_HANDLE || !opened) return ERR_INVALID_HANDLE;
+    pthread_mutex_lock(&lock);
+    stick_gyro.yaw=stick_gyro.pitch=0.0f;
+    pthread_mutex_unlock(&lock);
+    return 0;
 }
 
 static ABI int32_t pad_init(void) {
@@ -550,7 +604,7 @@ static const RuntimeExport exports[]={
     {"scePadInit",pad_init}, {"scePadOpen",pad_open}, {"scePadClose",pad_close},
     {"scePadReadState",pad_read_state}, {"scePadRead",pad_read},
     {"scePadGetControllerInformation",pad_info}, {"scePadSetVibration",pad_vibration},
-    {"scePadResetOrientation",pad_ok_handle},
+    {"scePadResetOrientation",pad_reset_orientation},
     {"scePadSetAngularVelocityDeadbandState",pad_ok_handle_flag}, {"scePadSetTiltCorrectionState",pad_ok_handle_flag},
     {"scePadSetMotionSensorState",pad_ok_handle_flag},
 };
