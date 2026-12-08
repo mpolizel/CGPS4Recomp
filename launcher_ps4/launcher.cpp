@@ -488,6 +488,27 @@ static std::wstring g_msg_title, g_msg_text;
 static Mode g_msg_back = Mode::Home;
 
 static HWND g_hwnd = nullptr;
+
+enum Key { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_OK, K_BACK, K_START };
+static void on_key(Key k);
+
+// Mouse: each frame the drawing records what can be pointed at (design-space rectangles, the
+// last drawn on top). Pointing calls hover (moves the focus there), clicking calls click.
+struct Hit { float x, y, w, h; std::function<void()> hover, click; };
+static std::vector<Hit> g_hits;
+static int g_hover_func = -1;   // the function icon under the pointer (its label shows)
+static void hit(float x, float y, float w, float h, std::function<void()> hover, std::function<void()> click)
+{
+    g_hits.push_back({x, y, w, h, std::move(hover), std::move(click)});
+}
+static const Hit* hit_at(float x, float y)
+{
+    for (auto it = g_hits.rbegin(); it != g_hits.rend(); ++it)
+        if (x >= it->x && x < it->x + it->w && y >= it->y && y < it->y + it->h) return &*it;
+    return nullptr;
+}
+// A modal layer: pointing and clicking stop at it (what is under it does not react).
+static void hit_modal(std::function<void()> click = nullptr) { hit(-4000, -4000, 9000, 9000, nullptr, std::move(click)); }
 static HANDLE g_game_proc = nullptr;
 static std::wstring g_game_log;
 
@@ -1170,11 +1191,21 @@ static void draw_functions(float t)
     float x0 = 640 - total / 2, y = 28;
     for (int i = 0; i < kFunctionCount; ++i) {
         float x = x0 + i * (size + gap);
-        bool sel = focus && g_func == i;
+        bool sel = focus && g_func == i, hov = g_hover_func == i;
+        hit(x - 6, y - 6, size + 12, size + 12, [i] { g_hover_func = i; }, [i] {
+            g_row = Row::Functions;
+            g_func = i;
+            on_key(K_OK);
+            if (g_mode != Mode::Home) g_row = Row::Games;
+        });
         if (sel) {
             white(0.92f);
             fill(x - 4, y - 4, size + 8, size + 8, 6);
             color(0.04f, 0.10f, 0.25f, 1);
+        } else if (hov) {
+            white(0.22f);
+            fill(x - 4, y - 4, size + 8, size + 8, 6);
+            white(1);
         } else {
             white(focus ? 0.85f : 0.45f);
         }
@@ -1183,7 +1214,7 @@ static void draw_functions(float t)
             color(0.35f, 0.70f, 1.0f, 1);
             g_rt->FillEllipse(D2D1::Ellipse(D2D1::Point2F(x + size - 4, y + 4), 5, 5), g_brush);
         }
-        if (sel) {
+        if (sel || hov) {
             f_small->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             white(1);
             text(T(kFunctions[i].label), f_small, x - 100, y + size + 10, size + 200, 22);
@@ -1247,6 +1278,12 @@ static void draw_home(float t, float dt)
         float x = xs[i] + shift, s = sizes[i], y = row_y;
         if (x > 1300 || x + s < -260) continue;
         bool sel = i == g_game && g_row != Row::Functions;
+        hit(x, y, s, s, nullptr, [i] {
+            bool again = g_row != Row::Functions && g_game == i;
+            g_row = Row::Games;
+            g_game = i;
+            if (again) on_key(K_OK);
+        });
         float fade = (g_row == Row::Functions ? 0.6f : 1.0f) * (i < g_game_pos - 0.5f ? 0.45f : 1.0f);
         if (i < (int)g_games.size()) {
             Game& g = g_games[i];
@@ -1284,6 +1321,11 @@ static void draw_home(float t, float dt)
             for (int b = 0; b < 3; ++b) {
                 float by = info_y + 86, bw = b == 0 ? 200 : 250, bh = 52;
                 bool bsel = g_row == Row::Actions ? g_action == b : (g_row == Row::Games && b == 0);
+                hit(bx, by, bw, bh, [b] { g_row = Row::Actions; g_action = b; }, [b] {
+                    g_row = Row::Actions;
+                    g_action = b;
+                    on_key(K_OK);
+                });
                 white(bsel ? 0.95f : 0.14f);
                 fill(bx, by, bw, bh, 4);
                 if (bsel) color(0.05f, 0.10f, 0.25f, 1); else white(0.95f);
@@ -1329,12 +1371,26 @@ static void draw_panel(float x, float y, float w, float h)
     frame(x, y, w, h, 1, 6);
 }
 
+// The arrow left of a screen's title: back, for the mouse.
+static void draw_back()
+{
+    static bool hov = false;
+    bool h = hov;
+    hov = false;
+    hit(14, 94, 46, 46, [] { hov = true; }, [] { on_key(K_BACK); });
+    if (h) { white(0.18f); fill(14, 94, 46, 46, 23); }
+    white(h ? 1 : 0.7f);
+    glyph(0xE72B, f_icon_small, 14, 94, 46, 46);
+}
+
 static void draw_settings(float t, float dt)
 {
     draw_ambient(t, 1);
     color(0, 0, 0, 0.25f);
     g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
     draw_header();
+    white(1);
+    draw_back();
     white(1);
     glyph(g_settings_level == 0 ? (wchar_t)0xE713 : g_sections[g_sec].icon, f_icon, 66, 92, 44, 50);
     std::wstring head = g_settings_level == 0 ? T(L"Settings") : g_sections[g_sec].label;
@@ -1352,6 +1408,7 @@ static void draw_settings(float t, float dt)
         for (int i = 0; i < (int)g_sections.size(); ++i) {
             float y = list_y + i * row_h;
             bool sel = i == g_sec;
+            hit(list_x, y, list_w, row_h - 6, [i] { g_sec = i; }, [i] { g_sec = i; on_key(K_OK); });
             if (sel) { white(0.95f); fill(list_x, y, list_w, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, 1); }
             else { white(0.07f); fill(list_x, y, list_w, row_h - 6, 3); white(0.95f); }
             glyph(g_sections[i].icon, f_icon_small, list_x + 10, y, 50, row_h - 6);
@@ -1369,6 +1426,7 @@ static void draw_settings(float t, float dt)
             const Setting& s = items[i];
             float y = list_y + i * row_h;
             bool sel = i == g_item;
+            hit(list_x, y, list_w, row_h - 6, [i] { g_item = i; }, [i] { g_item = i; on_key(K_OK); });
             std::wstring why = s.disabled ? s.disabled() : L"";
             float a = why.empty() ? 1.0f : 0.45f;
             if (sel) { white(0.95f); fill(list_x, y, list_w, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, a); }
@@ -1395,6 +1453,7 @@ static void draw_choice()
 {
     color(0, 0, 0, 0.55f);
     g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
+    hit_modal([] { on_key(K_BACK); });   // a click outside closes it
     const Setting& s = g_sections[g_sec].items[g_item];
     float row_h = 50, w = 620, h = 110 + row_h * s.choices.size(), x = (1280 - w) / 2, y = (720 - h) / 2;
     draw_panel(x, y, w, h);
@@ -1404,6 +1463,7 @@ static void draw_choice()
     for (int i = 0; i < (int)s.choices.size(); ++i) {
         float ry = y + 72 + i * row_h;
         bool sel = i == g_choice;
+        hit(x + 20, ry, w - 40, row_h - 6, [i] { g_choice = i; }, [i] { g_choice = i; on_key(K_OK); });
         if (sel) { white(0.95f); fill(x + 20, ry, w - 40, row_h - 6, 3); }
         float c = sel ? 0.05f : 1.0f;
         color(c, sel ? 0.10f : 1.0f, sel ? 0.25f : 1.0f, 1);
@@ -1473,6 +1533,8 @@ static void draw_message(float t)
     }
     white(0.95f);
     fill(x + w - 150, y + h - 62, 120, 42, 4);
+    hit_modal();
+    hit(x + w - 150, y + h - 62, 120, 42, nullptr, [] { on_key(K_OK); });
     color(0.04f, 0.10f, 0.25f, 1);
     f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
     f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -1490,6 +1552,7 @@ static void draw_addons(float t)
     white(1);
     glyph(0xE7B8, f_icon, 66, 92, 44, 50);
     text(T(L"Add-ons"), f_title, 120, 92, 800, 50);
+    draw_back();
     const Game* g = g_game < (int)g_games.size() ? &g_games[g_game] : nullptr;
     white(0.6f);
     text(g ? g->title : L"", f_small, 120, 142, 900, 22);
@@ -1498,6 +1561,7 @@ static void draw_addons(float t)
     for (int i = 0; i <= n; ++i) {
         float y = list_y + i * row_h;
         bool sel = i == g_addon;
+        hit(list_x, y, list_w, row_h - 6, [i] { g_addon = i; }, [i] { g_addon = i; on_key(K_OK); });
         if (sel) { white(0.95f); fill(list_x, y, list_w, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, 1); }
         else { white(0.07f); fill(list_x, y, list_w, row_h - 6, 3); white(0.95f); }
         glyph(i < n ? 0xE73E : 0xE710, f_icon_small, list_x + 10, y, 50, row_h - 6);
@@ -1555,6 +1619,7 @@ static void draw_update(float t)
     white(1);
     glyph(0xE895, f_icon, 66, 92, 44, 50);
     text(T(L"Port updates"), f_title, 120, 92, 800, 50);
+    draw_back();
     white(0.6f);
     text(F(T(L"Installed version: {0}"), kVersion), f_small, 120, 142, 900, 22);
 
@@ -1599,6 +1664,7 @@ static void draw_update(float t)
         for (int b = 0; b < 3; ++b) {
             float bw = b == 0 ? 230 : 200, by = y + h + 20;
             bool sel = g_update_btn == b;
+            hit(bx, by, bw, 48, [b] { g_update_btn = b; }, [b] { g_update_btn = b; on_key(K_OK); });
             white(sel ? 0.95f : 0.14f);
             fill(bx, by, bw, 48, 4);
             if (sel) color(0.04f, 0.10f, 0.25f, 1); else white(0.95f);
@@ -1619,6 +1685,7 @@ static void draw_updating(float t)
 {
     draw_ambient(t, 1);
     draw_header();
+    hit_modal([] { on_key(K_OK); on_key(K_BACK); });
     std::lock_guard<std::mutex> l(g_upd.m);
     float w = 760, h = 200, x = (1280 - w) / 2, y = 260;
     draw_panel(x, y, w, h);
@@ -1672,6 +1739,9 @@ static void draw_language(float t)
     for (int i = 0; i < LANG_COUNT; ++i) {
         float ry = y + 84 + i * row_h;
         bool sel = i == g_lang_pick;
+        hit(x + 20, ry, w - 40, row_h - 6, [i] {
+            if (g_lang_pick != i) { g_lang_pick = i; set_language(i, false); }
+        }, [] { on_key(K_OK); });
         if (sel) { white(0.95f); fill(x + 20, ry, w - 40, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, 1); }
         else white(0.92f);
         f_item->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
@@ -1716,6 +1786,7 @@ static void render()
     g_scale = std::min(g_w / 1280, g_h / 720);
     g_ox = (g_w - 1280 * g_scale) / 2;
     g_oy = (g_h - 720 * g_scale) / 2;
+    g_hits.clear();
     g_rt->BeginDraw();
     g_rt->Clear(D2D1::ColorF(0.01f, 0.05f, 0.15f));
     g_rt->SetTransform(D2D1::Matrix3x2F::Scale(g_scale, g_scale) * D2D1::Matrix3x2F::Translation(g_ox, g_oy));
@@ -1741,7 +1812,6 @@ static void render()
 
 // ------------------------------------------------------------------ input
 
-enum Key { K_LEFT, K_RIGHT, K_UP, K_DOWN, K_OK, K_BACK, K_START };
 
 static void open_settings(int section)
 {
@@ -1951,6 +2021,41 @@ static LRESULT CALLBACK wndproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     case WM_SIZE:
         if (g_rt) g_rt->Resize(D2D1::SizeU(LOWORD(lp), HIWORD(lp)));
         return 0;
+    case WM_MOUSEMOVE: case WM_LBUTTONUP: {
+        // Client pixels -> the 1280x720 design space.
+        float x = ((short)LOWORD(lp) - g_ox) / g_scale, y = ((short)HIWORD(lp) - g_oy) / g_scale;
+        static LPARAM last = -1;
+        if (m == WM_MOUSEMOVE) {
+            if (lp == last) return 0;   // Windows repeats it without movement
+            last = lp;
+            g_hover_func = -1;
+            if (const Hit* t = hit_at(x, y)) if (t->hover) t->hover();
+        } else if (const Hit* t = hit_at(x, y)) {
+            auto click = t->click;   // the action may change the screen (and the list)
+            if (t->hover) t->hover();
+            if (click) click();
+        }
+        return 0;
+    }
+    case WM_RBUTTONUP: case WM_XBUTTONUP:
+        on_key(K_BACK);
+        return m == WM_XBUTTONUP ? TRUE : 0;
+    case WM_MOUSEWHEEL: {
+        bool up = GET_WHEEL_DELTA_WPARAM(wp) > 0;
+        if (g_mode == Mode::Home && g_row != Row::Functions) { g_row = Row::Games; on_key(up ? K_LEFT : K_RIGHT); }
+        else on_key(up ? K_UP : K_DOWN);
+        return 0;
+    }
+    case WM_SETCURSOR:
+        if (LOWORD(lp) == HTCLIENT) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(h, &pt);
+            const Hit* t = hit_at((pt.x - g_ox) / g_scale, (pt.y - g_oy) / g_scale);
+            SetCursor(LoadCursor(nullptr, t && t->click && t->w < 9000 ? IDC_HAND : IDC_ARROW));
+            return TRUE;
+        }
+        break;
     case WM_KEYDOWN:
         switch (wp) {
         case VK_LEFT: on_key(K_LEFT); break;
