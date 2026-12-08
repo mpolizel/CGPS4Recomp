@@ -32,6 +32,7 @@
 #include <wincodec.h>
 #include <xinput.h>
 #include <winhttp.h>
+#include <bcrypt.h>
 
 #include <algorithm>
 #include <atomic>
@@ -320,6 +321,21 @@ static void detect_system()
     f->Release();
 }
 
+// NVIDIA DLSS: the port ships its bridge (gow3_dlss.dll) but not NVIDIA's DLSS library
+// (nvngx_dlss.dll). On an RTX card the launcher downloads it from NVIDIA's own repository once the
+// player accepts NVIDIA's license ("DLSS library" below); it goes beside the runtime.
+static std::wstring runtime_dir()
+{
+    std::wstring bin = g_port + L"\\bin";
+    return file_exists(bin + L"\\cgps4-runtime.exe") ? bin : g_port + L"\\out";
+}
+// DLSS could run here, but NVIDIA's library has not been downloaded yet.
+static bool dlss_missing()
+{
+    std::wstring d = runtime_dir();
+    return g_rtx && file_exists(d + L"\\gow3_dlss.dll") && !file_exists(d + L"\\nvngx_dlss.dll");
+}
+
 // The frame rate cg_fps=auto picks (run.py): the refresh over 1-4, the first in 30..60.
 static int auto_fps()
 {
@@ -342,7 +358,9 @@ static std::vector<Section> g_sections;
 static void build_settings()
 {
     g_sections.clear();
-    std::wstring dlss_off = g_rtx ? L"" : F(T(L"Requires an NVIDIA RTX graphics card (found: {0})."), g_gpu_name);
+    std::wstring dlss_off = !g_rtx ? F(T(L"Requires an NVIDIA RTX graphics card (found: {0})."), g_gpu_name)
+                          : dlss_missing() ? T(L"NVIDIA's DLSS library is not installed yet: select this to download it.")
+                                           : L"";
     std::wstring fps_auto = F(T(L"Automatic ({0} FPS on this display)"), std::to_wstring(auto_fps()));
     std::wstring on = T(L"On"), off = T(L"Off");
 
@@ -481,7 +499,7 @@ static HANDLE spawn(const std::wstring& cmd, const std::map<std::wstring, std::w
 
 // ------------------------------------------------------------------ UI state
 
-enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language, Confirm, About };
+enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language, Confirm, About, Dlss };
 static Mode g_mode = Mode::Home;
 enum class Row { Functions, Games, Actions };
 static Row g_row = Row::Games;
@@ -1095,6 +1113,121 @@ static void apply_update()
     }).detach();
 }
 
+// ------------------------------------------------------------------ DLSS library
+//
+// nvngx_dlss.dll 310.9.16 from NVIDIA's repository (the version the bridge was built and tested
+// with), checked by its SHA-256 before it is used.
+static const wchar_t kDlssUrl[] = L"https://raw.githubusercontent.com/NVIDIA/DLSS/v310.9.16/lib/Windows_x86_64/rel/nvngx_dlss.dll";
+static const char kDlssSha256[] = "d00b5b0ab29c3ca101b70c3a5ecb3a01b7ef33766a3383a28a18623083e6123e";
+static const unsigned long long kDlssBytes = 58956912;
+static const wchar_t kDlssLicense[] = L"https://github.com/NVIDIA/DLSS/blob/v310.9.16/LICENSE.txt";
+
+struct DlssDownload {
+    std::mutex m;
+    bool running = false, done = false;
+    std::wstring error;
+    unsigned long long cur = 0;
+};
+static DlssDownload g_dlss;
+static Mode g_dlss_back = Mode::Home;
+static int g_dlss_btn = 0;
+
+static void open_dlss(Mode back)
+{
+    g_dlss_back = back;
+    g_dlss_btn = 0;
+    {
+        std::lock_guard<std::mutex> l(g_dlss.m);
+        if (!g_dlss.running) { g_dlss.done = false; g_dlss.error.clear(); }
+    }
+    g_mode = Mode::Dlss;
+}
+
+// Once per install: the offer at start on an RTX card without NVIDIA's library.
+static void offer_dlss()
+{
+    if (g_mode == Mode::Home && dlss_missing() && launcher_get(L"Offered", L"", L"DLSS") != L"1") open_dlss(Mode::Home);
+}
+
+static void dlss_answered() { WritePrivateProfileStringW(L"DLSS", L"Offered", L"1", g_launcher_ini.c_str()); }
+
+static void download_dlss()
+{
+    {
+        std::lock_guard<std::mutex> l(g_dlss.m);
+        if (g_dlss.running) return;
+        g_dlss.running = true;
+        g_dlss.done = false;
+        g_dlss.error.clear();
+        g_dlss.cur = 0;
+    }
+    dlss_answered();
+    std::thread([] {
+        auto finish = [](const std::wstring& err) {
+            std::lock_guard<std::mutex> l(g_dlss.m);
+            g_dlss.error = err;
+            g_dlss.done = err.empty();
+            g_dlss.running = false;
+        };
+        std::wstring dir = runtime_dir(), part = dir + L"\\nvngx_dlss.dll.part", dst = dir + L"\\nvngx_dlss.dll";
+        URL_COMPONENTS uc = {sizeof uc};
+        wchar_t host[256], path[2048];
+        uc.lpszHostName = host; uc.dwHostNameLength = 256;
+        uc.lpszUrlPath = path; uc.dwUrlPathLength = 2048;
+        if (!WinHttpCrackUrl(kDlssUrl, 0, 0, &uc)) return finish(T(L"Invalid download address."));
+        HINTERNET s = WinHttpOpen(L"PS4PortLauncher/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0);
+        HINTERNET c = s ? WinHttpConnect(s, host, INTERNET_DEFAULT_HTTPS_PORT, 0) : nullptr;
+        HINTERNET q = c ? WinHttpOpenRequest(c, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE) : nullptr;
+        DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+        if (q) WinHttpSetOption(q, WINHTTP_OPTION_REDIRECT_POLICY, &redirect, sizeof redirect);
+        bool ok = q && WinHttpSendRequest(q, nullptr, 0, nullptr, 0, 0, 0) && WinHttpReceiveResponse(q, nullptr);
+        DWORD status = 0, sz = sizeof status;
+        if (ok) WinHttpQueryHeaders(q, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &sz, nullptr);
+        std::wstring err;
+        if (!ok) err = F(T(L"no connection ({0})"), std::to_wstring(GetLastError()));
+        else if (status != 200) err = L"HTTP " + std::to_wstring(status);
+        // The file is hashed as it arrives.
+        BCRYPT_ALG_HANDLE alg = nullptr;
+        BCRYPT_HASH_HANDLE hash = nullptr;
+        unsigned char digest[32] = {};
+        FILE* f = nullptr;
+        if (err.empty()) {
+            BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0);
+            if (alg) BCryptCreateHash(alg, &hash, nullptr, 0, nullptr, 0, 0);
+            f = _wfopen(part.c_str(), L"wb");
+            if (!f || !hash) err = T(L"The file could not be saved.");
+        }
+        if (err.empty()) {
+            char buf[65536];
+            DWORD n;
+            unsigned long long got = 0;
+            while (WinHttpReadData(q, buf, sizeof buf, &n) && n) {
+                if (fwrite(buf, 1, n, f) != n) { err = T(L"The file could not be saved."); break; }
+                BCryptHashData(hash, (PUCHAR)buf, n, 0);
+                got += n;
+                std::lock_guard<std::mutex> l(g_dlss.m);
+                g_dlss.cur = got;
+            }
+            if (err.empty() && got != kDlssBytes) err = T(L"The download could not be completed.");
+            if (err.empty()) BCryptFinishHash(hash, digest, sizeof digest, 0);
+        }
+        if (f) fclose(f);
+        if (hash) BCryptDestroyHash(hash);
+        if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+        if (q) WinHttpCloseHandle(q);
+        if (c) WinHttpCloseHandle(c);
+        if (s) WinHttpCloseHandle(s);
+        if (err.empty()) {
+            char hex[65];
+            for (int i = 0; i < 32; ++i) sprintf(hex + i * 2, "%02x", digest[i]);
+            if (strcmp(hex, kDlssSha256) != 0) err = T(L"The downloaded file is not the expected DLSS library (its checksum does not match).");
+        }
+        if (err.empty() && !MoveFileExW(part.c_str(), dst.c_str(), MOVEFILE_REPLACE_EXISTING)) err = T(L"The file could not be saved.");
+        if (!err.empty()) DeleteFileW(part.c_str());
+        finish(err);
+    }).detach();
+}
+
 static void open_updates()
 {
     g_mode = Mode::Update;
@@ -1485,7 +1618,7 @@ static void draw_home(float t, float dt)
             if (res.size() > 1 && res.back() == L'P') res.back() = L'p';
             std::wstring summary = F(T(L"Resolution {0}   ·   {1} FPS   ·   DLSS {2}"), res,
                 cfg(L"cg_fps", L"auto") == L"auto" ? std::to_wstring(auto_fps()) : cfg(L"cg_fps", L"auto"),
-                g_rtx && cfg(L"ue4_dlss", L"1") != L"0" ? T(L"on") : T(L"off"));
+                g_rtx && !dlss_missing() && cfg(L"ue4_dlss", L"1") != L"0" ? T(L"on") : T(L"off"));
             white(0.7f);
             text(summary, f_small, info_x, info_y + 154, 900, 22);
         } else {
@@ -1809,6 +1942,76 @@ static void draw_confirm(float t)
     }
 }
 
+// The DLSS offer (NVIDIA's license, Accept and download / Read the license / Not now), its
+// download and its result, over the screen it came from.
+static void draw_dlss(float t)
+{
+    bool running, done;
+    std::wstring error;
+    unsigned long long cur;
+    {
+        std::lock_guard<std::mutex> l(g_dlss.m);
+        running = g_dlss.running; done = g_dlss.done; error = g_dlss.error; cur = g_dlss.cur;
+    }
+    color(0, 0, 0, 0.55f);
+    g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
+    std::wstring title, body;
+    std::vector<std::wstring> labels;
+    if (running) title = T(L"Downloading NVIDIA DLSS…");
+    else if (done) {
+        title = T(L"NVIDIA DLSS is ready");
+        body = T(L"DLSS is on: the game renders below the resolution and the image is rebuilt with AI. You can turn it off or change its quality in Settings > Video.");
+        labels = {T(L"OK")};
+    } else if (!error.empty()) {
+        title = T(L"The download failed");
+        body = error;
+        labels = {T(L"Try again"), T(L"Close")};
+    } else {
+        title = T(L"NVIDIA DLSS for your graphics card");
+        body = F(T(L"Your graphics card ({0}) can use NVIDIA DLSS: the game renders below the resolution and AI rebuilds the image, sharper and faster."), g_gpu_name) +
+               L"\n\n" +
+               F(T(L"NVIDIA's DLSS library is not part of the port. The launcher downloads it ({0}) from NVIDIA's own repository (github.com/NVIDIA/DLSS) and checks it. It is NVIDIA's software, under NVIDIA's license: by downloading it you accept that license."), human_bytes(kDlssBytes));
+        labels = {T(L"Accept and download"), T(L"Read the license"), T(L"Not now")};
+    }
+    float w = 820, x = (1280 - w) / 2, h = running ? 190 : 330, y = (720 - h) / 2;
+    draw_panel(x, y, w, h);
+    if (!error.empty() && !running) color(1.0f, 0.45f, 0.40f, 1); else color(0.46f, 0.73f, 0.0f, 1);   // NVIDIA green
+    glyph(!error.empty() && !running ? 0xE711 : done ? 0xE73E : 0xE7F4, f_icon_small, x + 24, y + 18, 40, 40);
+    white(1);
+    text(title, f_item, x + 72, y + 22, w - 100, 34);
+    if (running) {
+        float frac = (float)((double)cur / kDlssBytes);
+        white(0.15f);
+        fill(x + 40, y + 96, w - 80, 8, 4);
+        color(0.46f, 0.73f, 0.0f, 1);
+        fill(x + 40, y + 96, (w - 80) * frac, 8, 4);
+        white(0.8f);
+        text(std::to_wstring((int)(frac * 100)) + L"%   ·   " + human_bytes(cur) + L" / " + human_bytes(kDlssBytes),
+             f_small, x + 40, y + 118, w - 80, 30);
+        hit_modal();
+        return;
+    }
+    white(0.85f);
+    text(body, f_body, x + 30, y + 76, w - 60, h - 150);
+    hit_modal();
+    float bx = x + w - 30;
+    for (int b = (int)labels.size() - 1; b >= 0; --b) {
+        float bw = labels.size() == 3 ? (b == 0 ? 260 : b == 1 ? 210 : 150) : (b == 0 && labels.size() > 1 ? 200 : 150);
+        bx -= bw;
+        bool sel = g_dlss_btn == b;
+        hit(bx, y + h - 62, bw, 42, [b] { g_dlss_btn = b; }, [b] { g_dlss_btn = b; on_key(K_OK); });
+        white(sel ? 0.95f : 0.14f);
+        fill(bx, y + h - 62, bw, 42, 4);
+        if (sel) color(0.04f, 0.10f, 0.25f, 1); else white(0.95f);
+        f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        text(labels[b], f_body, bx, y + h - 62, bw, 42);
+        f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        bx -= 14;
+    }
+}
+
 static void draw_addons(float t)
 {
     draw_ambient(t, 1);
@@ -2086,6 +2289,10 @@ static void render()
         if (g_install_from == Mode::Addons) draw_addons(t); else draw_home(t, dt);
         draw_confirm(t);
         break;
+    case Mode::Dlss:
+        if (g_dlss_back == Mode::Settings) draw_settings(t, dt); else draw_home(t, dt);
+        draw_dlss(t);
+        break;
     case Mode::Message:
         if (g_msg_back == Mode::Settings) draw_settings(t, dt);
         else if (g_msg_back == Mode::Addons) draw_addons(t);
@@ -2118,6 +2325,25 @@ static void on_key(Key k)
         return;
     case Mode::Installing:
         return;
+    case Mode::Dlss: {
+        bool running, done, failed;
+        {
+            std::lock_guard<std::mutex> l(g_dlss.m);
+            running = g_dlss.running; done = g_dlss.done; failed = !g_dlss.error.empty();
+        }
+        if (running) return;
+        int buttons = done ? 1 : failed ? 2 : 3;
+        auto close = [] { build_settings(); g_mode = g_dlss_back; };
+        if (k == K_LEFT) g_dlss_btn = std::max(0, g_dlss_btn - 1);
+        else if (k == K_RIGHT) g_dlss_btn = std::min(buttons - 1, g_dlss_btn + 1);
+        else if (k == K_BACK) { if (!done && !failed) dlss_answered(); close(); }
+        else if (k == K_OK) {
+            if (done || g_dlss_btn == buttons - 1) { if (!done && !failed) dlss_answered(); close(); }
+            else if (g_dlss_btn == 0) download_dlss();
+            else ShellExecuteW(g_hwnd, L"open", kDlssLicense, nullptr, nullptr, SW_SHOWNORMAL);
+        }
+        return;
+    }
     case Mode::Confirm: {
         bool refuse;
         std::wstring pkg;
@@ -2142,6 +2368,8 @@ static void on_key(Key k)
         } else if (k == K_OK) {
             set_language(g_lang_pick, true);
             g_mode = Mode::Home;
+            build_settings();
+            offer_dlss();
         }
         return;
     case Mode::Addons: {
@@ -2215,6 +2443,7 @@ static void on_key(Key k)
             else if (k == K_DOWN) g_item = (g_item + 1) % n;
             else if (k == K_OK) {
                 const Setting& s = items[g_item];
+                if ((s.key == L"ue4_dlss" || s.key == L"cg_render_scale") && dlss_missing()) { open_dlss(Mode::Settings); return; }
                 std::wstring why = s.disabled ? s.disabled() : L"";
                 if (!why.empty()) { message(s.label, why, Mode::Settings); return; }
                 std::wstring cur = setting_get(s);
@@ -2420,6 +2649,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
         LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argv && argc > 1 && file_exists(argv[1])) check_package(argv[1]);
         if (argv) LocalFree(argv);
+        offer_dlss();
     }
 
     WNDCLASSW wc = {};

@@ -30,12 +30,12 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- A graphics card with Vulkan (NVIDIA, AMD or Intel). DLSS needs an NVIDIA RTX card
-  (NVIDIA's DLSS library comes in the release package, under NVIDIA's license).
+- A graphics card with Vulkan (NVIDIA, AMD or Intel). DLSS needs an NVIDIA RTX card;
+  the launcher downloads NVIDIA's DLSS library from NVIDIA once you accept NVIDIA's license.
 
 ## Playing
 
-1. Download `CGPS4Recomp-<version>-windows.zip` from
+1. Download `CGPS4Recomp-v<version>-Windows-x64.zip` from
    [Releases](https://github.com/mpolizel/CGPS4Recomp/releases) and extract it anywhere (it
    brings everything it needs, Python included).
 2. Open **`Concrete Genie.exe`** and pick the menu language.

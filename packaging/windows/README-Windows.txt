@@ -27,8 +27,9 @@ Where things are
   settings are kept.
 
 NVIDIA DLSS (RTX graphics cards)
-- Included and ready: turn it on in the launcher (Settings > Video). NVIDIA's DLSS library is used
-  under NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt).
+- On an RTX card the launcher offers to download NVIDIA's DLSS library from NVIDIA's own
+  repository (github.com/NVIDIA/DLSS) the first time it opens; it is NVIDIA's software, used under
+  NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt). Later: Settings > Video > NVIDIA DLSS.
 
 If something goes wrong
 - The game does not open: send launcher-game.log (in this folder) with your report

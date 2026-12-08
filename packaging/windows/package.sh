@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Builds dist/CGPS4Recomp-<version>-windows.zip: a ready-to-play folder with the launcher
-# (Concrete Genie.exe), the runtime and the MSYS2 CLANG64 DLLs it loads (bin\), the preparation
+# Builds dist/CGPS4Recomp-v<version>-Windows-x64.zip (RecompLauncher's naming: the system and the
+# processor in the name), a ready-to-play folder with the launcher (Concrete Genie.exe), the runtime and the MSYS2 CLANG64 DLLs it loads (bin\), the preparation
 # scripts with run.py, and a private Python (python\) so players need no Python installed.
 # Run from an MSYS2 CLANG64 shell after `bash build.sh` and `sh launcher_ps4/build.sh`.
 # The private Python is copied from a Windows Python 3 (python.org / Python install manager);
@@ -44,9 +44,10 @@ ldd "$dest/bin/cgps4-runtime.exe" "$dest/bin/cgps4-gpu-check.exe" "$dest/Concret
 if ldd "$dest/Concrete Genie.exe" | grep -q '/clang64/bin/'; then
     echo 'Concrete Genie.exe loads CLANG64 DLLs; link it statically (launcher_ps4/build.sh)' >&2; exit 1
 fi
-# NVIDIA DLSS: the bridge (gpu/dlss_bridge, ours, MIT), NVIDIA's DLSS library (nvngx_dlss.dll,
-# redistributable under NVIDIA's DLSS SDK license) and that license. The package needs all three.
-for f in gow3_dlss.dll nvngx_dlss.dll NVIDIA-DLSS-LICENSE.txt; do
+# NVIDIA DLSS: the bridge (gpu/dlss_bridge, ours, MIT; it holds NVIDIA's NGX SDK code) and
+# NVIDIA's license. NVIDIA's DLSS library (nvngx_dlss.dll) never ships: on an RTX card the launcher
+# downloads it from NVIDIA's repository after the player accepts that license.
+for f in gow3_dlss.dll NVIDIA-DLSS-LICENSE.txt; do
     [[ -f out/$f ]] || { echo "out/$f is missing (packaging/windows/build_dlss.sh)" >&2; exit 1; }
     cp "out/$f" "$dest/bin/"
 done
@@ -91,7 +92,7 @@ cp run.py LICENSE README.md packaging/windows/README-Windows.txt "$dest/"
 find "$dest" -name __pycache__ -prune -exec rm -r {} +
 # No game files and nothing a player made (saves, shader caches, settings, logs) may ship.
 forbidden=$(find "$dest" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
-    -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' \
+    -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' -o -iname 'nvngx*.dll' \
     -o -iname '*.spv' -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' -o -iname 'CUSA*' \) -print)
 if [[ -n $forbidden ]]; then
     echo "Package holds files that must not ship:" >&2
@@ -103,7 +104,7 @@ fi
     'import sys, ctypes, hashlib, zlib, hmac, json, xml.etree.ElementTree, shutil, struct, argparse; assert "python" in sys.prefix.lower(); print("bundled Python", sys.version.split()[0])')
 
 mkdir -p dist
-zip=dist/$name-$version-windows.zip
+zip=dist/$name-v$version-Windows-x64.zip
 rm -f "$zip"
 (cd "$stage" && powershell -NoProfile -Command "Compress-Archive -Path $name -DestinationPath ../../$zip")
 du -sh "$dest" "$zip"
