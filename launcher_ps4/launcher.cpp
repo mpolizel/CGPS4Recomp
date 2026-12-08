@@ -28,6 +28,7 @@
 #include <dxgi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <shellapi.h>
 #include <wincodec.h>
 #include <xinput.h>
 #include <winhttp.h>
@@ -477,7 +478,7 @@ static HANDLE spawn(const std::wstring& cmd, const std::map<std::wstring, std::w
 
 // ------------------------------------------------------------------ UI state
 
-enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language };
+enum class Mode { Home, Settings, Choice, Installing, Message, Addons, Update, Updating, Language, Confirm };
 static Mode g_mode = Mode::Home;
 enum class Row { Functions, Games, Actions };
 static Row g_row = Row::Games;
@@ -514,12 +515,24 @@ static std::wstring g_game_log;
 
 struct Install {
     std::mutex m;
-    std::wstring step, error, done;
+    std::wstring step, error, done, warn;
     unsigned long long cur = 0, total = 0;
     bool running = false, finished = false;
 };
 static Install g_inst;
 static Mode g_install_from = Mode::Home;
+
+// What the backend found in a PKG before installing it (launcher_backend.py check --menu): the
+// player sees it and decides; a package the port cannot use is refused with the reason.
+struct PkgCheck {
+    std::mutex m;
+    std::wstring pkg, kind, version, title, title_id, verdict;
+    unsigned long long size = 0;
+    bool installed = false, finished = false;
+    std::vector<std::vector<std::wstring>> issues;   // code, args...
+};
+static PkgCheck g_chk;
+static int g_confirm_btn = 0;   // 0 Install, 1 Cancel
 
 static void message(const std::wstring& title, const std::wstring& text, Mode back)
 {
@@ -564,71 +577,188 @@ static std::wstring step_text(const std::wstring& raw)
     return F(T(L"Installing the game: {0}"), title);
 }
 
-static void install_package()
+static std::wstring human_bytes(unsigned long long b);
+
+static std::vector<std::wstring> split_bar(const std::wstring& s)
 {
-    std::wstring pkg = pick_pkg();
-    if (pkg.empty()) return;
+    std::vector<std::wstring> out;
+    size_t pos = 0;
+    for (;;) {
+        size_t bar = s.find(L'|', pos);
+        out.push_back(s.substr(pos, bar == std::wstring::npos ? std::wstring::npos : bar - pos));
+        if (bar == std::wstring::npos) return out;
+        pos = bar + 1;
+    }
+}
+
+static std::wstring bytes_arg(const std::wstring& v) { return human_bytes(_wcstoui64(v.c_str(), nullptr, 10)); }
+
+// A backend check or refusal ("code|arg|...", launcher_backend.py) in the menu language; anything
+// else (an unexpected Python error) as it came.
+static std::wstring issue_text(const std::vector<std::wstring>& i)
+{
+    auto a = [&](size_t n) { return n + 1 < i.size() ? i[n + 1] : std::wstring(); };
+    const std::wstring& c = i.empty() ? L"" : i[0];
+    if (c == L"not_pkg") return T(L"This file is not a PS4 package (PKG).");
+    if (c == L"unreadable") return F(T(L"The file could not be read: {0}"), a(0));
+    if (c == L"incomplete")
+        return F(T(L"The file is incomplete: it has {0} of {1}. The download or the copy did not finish; get the file again."),
+                 bytes_arg(a(0)), bytes_arg(a(1)));
+    if (c == L"damaged")
+        return T(L"The package could not be opened: the file is damaged, or it is a kind of PKG this launcher cannot read (for example, an encrypted one from the store).");
+    if (c == L"unknown_kind") return F(T(L"\"{1}\" is not a game, an update or an add-on (package type {0})."), a(0), a(1));
+    if (c == L"other_game")
+        return F(T(L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834)."), a(0), a(1));
+    if (c == L"other_region")
+        return F(T(L"This is Concrete Genie from another region ({0}). The port was made and tested with the American version ({1}): it may not start or work correctly."), a(0), a(1));
+    if (c == L"needs_game") return T(L"Install the game's PKG first: updates and add-ons are installed over the game.");
+    if (c == L"untested_version")
+        return F(a(0) == L"update"
+                     ? T(L"This is update {0}; the port was made for update {1}. The game may not start, or start without the port's improvements (60 FPS, resolution, DLSS).")
+                     : T(L"This is version {0} of the game; the port was made for version {1}. The game may not start, or start without the port's improvements (60 FPS, resolution, DLSS)."),
+                 version_label(a(1)), version_label(a(2)));
+    if (c == L"older_update")
+        return F(T(L"This update ({0}) is older than the one installed ({1}) and will replace it."), version_label(a(0)), version_label(a(1)));
+    if (c == L"same_update") return F(T(L"Update {0} is already installed (from another file); it will be installed again."), version_label(a(0)));
+    if (c == L"replaces_game")
+        return F(T(L"The game is already installed (version {0}, from another file); its files will be written again."), version_label(a(0)));
+    if (c == L"no_space")
+        return F(T(L"Not enough free space on {2}: the package needs about {0} and {1} is free."), bytes_arg(a(0)), bytes_arg(a(1)), a(2));
+    if (c == L"unknown_build")
+        return F(T(L"The installed files are version {0} but not the build the port was tested with: the port's game patches stay off (60 FPS, resolution) and the game may not work correctly."),
+                 version_label(a(1)));
+    std::wstring raw;
+    for (size_t n = 0; n < i.size(); ++n) raw += (n ? L"|" : L"") + i[n];
+    return raw;
+}
+
+// launcher_backend.py <args>: its output lines go to `line` (on a worker thread), `end` runs once
+// it exits. False when Python or the script cannot be started (the player was told).
+static bool run_backend(const std::wstring& args, std::function<void(const std::string&)> line, std::function<void()> end)
+{
     std::wstring py = find_python();
     if (py.empty()) {
         message(T(L"Python not found"), T(L"Installing uses Python (python.exe in PATH)."), Mode::Home);
-        return;
+        return false;
     }
-    CreateDirectoryW(g_games_dir.c_str(), nullptr);
     SECURITY_ATTRIBUTES sa = {sizeof sa, nullptr, TRUE};
     HANDLE rd = nullptr, wr = nullptr;
     CreatePipe(&rd, &wr, &sa, 0);
     SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
-    std::wstring cmd = quote(py) + L" -u " + quote(g_port + L"\\scripts\\launcher_backend.py") + L" install " +
-                       quote(pkg) + L" " + quote(g_games_dir);
+    std::wstring cmd = quote(py) + L" -u " + quote(g_port + L"\\scripts\\launcher_backend.py") + L" " + args;
     HANDLE proc = spawn(cmd, {{L"PYTHONIOENCODING", L"utf-8"}}, wr);
     CloseHandle(wr);
     if (!proc) {
         CloseHandle(rd);
         message(T(L"Could not install"), T(L"The installer did not start."), Mode::Home);
-        return;
+        return false;
     }
-    {
-        std::lock_guard<std::mutex> l(g_inst.m);
-        g_inst.step = T(L"Reading the package…");
-        g_inst.error.clear();
-        g_inst.done.clear();
-        g_inst.cur = g_inst.total = 0;
-        g_inst.running = true;
-        g_inst.finished = false;
-    }
-    g_install_from = g_mode;
-    g_mode = Mode::Installing;
-    std::thread([rd, proc] {
-        std::string buf, line;
+    std::thread([rd, proc, line, end] {
+        std::string buf, l;
         char chunk[4096];
         DWORD n;
-        auto handle = [](const std::string& l) {
-            std::lock_guard<std::mutex> g(g_inst.m);
-            if (l.rfind("@step ", 0) == 0) g_inst.step = step_text(widen(l.substr(6)));
-            else if (l.rfind("@progress ", 0) == 0) sscanf(l.c_str() + 10, "%llu %llu", &g_inst.cur, &g_inst.total);
-            else if (l.rfind("@done ", 0) == 0) g_inst.done = widen(l.substr(6));
-            else if (l.rfind("@error ", 0) == 0) g_inst.error = widen(l.substr(7));
-            else if (!l.empty() && g_inst.error.empty() && l.find("Error") != std::string::npos) g_inst.error = widen(l);
-        };
         while (ReadFile(rd, chunk, sizeof chunk, &n, nullptr) && n) {
             buf.append(chunk, n);
             size_t nl;
             while ((nl = buf.find('\n')) != std::string::npos) {
-                line = buf.substr(0, nl);
-                if (!line.empty() && line.back() == '\r') line.pop_back();
-                handle(line);
+                l = buf.substr(0, nl);
+                if (!l.empty() && l.back() == '\r') l.pop_back();
+                line(l);
                 buf.erase(0, nl + 1);
             }
         }
-        if (!buf.empty()) handle(buf);
+        if (!buf.empty()) line(buf);
         WaitForSingleObject(proc, INFINITE);
         CloseHandle(proc);
         CloseHandle(rd);
+        end();
+    }).detach();
+    return true;
+}
+
+static void reset_install(const std::wstring& step)
+{
+    std::lock_guard<std::mutex> l(g_inst.m);
+    g_inst.step = step;
+    g_inst.error.clear();
+    g_inst.done.clear();
+    g_inst.warn.clear();
+    g_inst.cur = g_inst.total = 0;
+    g_inst.running = true;
+    g_inst.finished = false;
+}
+
+// After the player confirmed: unpack it.
+static void start_install(const std::wstring& pkg)
+{
+    CreateDirectoryW(g_games_dir.c_str(), nullptr);
+    reset_install(T(L"Reading the package…"));
+    auto line = [](const std::string& l) {
+        std::lock_guard<std::mutex> g(g_inst.m);
+        if (l.rfind("@step ", 0) == 0) g_inst.step = step_text(widen(l.substr(6)));
+        else if (l.rfind("@progress ", 0) == 0) sscanf(l.c_str() + 10, "%llu %llu", &g_inst.cur, &g_inst.total);
+        else if (l.rfind("@done ", 0) == 0) g_inst.done = widen(l.substr(6));
+        else if (l.rfind("@warn ", 0) == 0) g_inst.warn += (g_inst.warn.empty() ? L"" : L"\n\n") + issue_text(split_bar(widen(l.substr(6))));
+        else if (l.rfind("@error ", 0) == 0) g_inst.error = issue_text(split_bar(widen(l.substr(7))));
+        else if (!l.empty() && g_inst.error.empty() && l.find("Error") != std::string::npos) g_inst.error = widen(l);
+    };
+    auto end = [] {
         std::lock_guard<std::mutex> g(g_inst.m);
         if (g_inst.done.empty() && g_inst.error.empty()) g_inst.error = T(L"The installer ended without finishing.");
         g_inst.running = false;
         g_inst.finished = true;
-    }).detach();
+    };
+    if (run_backend(L"install " + quote(pkg) + L" " + quote(g_games_dir), line, end)) g_mode = Mode::Installing;
+}
+
+// A PKG to install: the backend reads it first, then the player sees what it is (Mode::Confirm).
+static void check_package(const std::wstring& pkg)
+{
+    {
+        std::lock_guard<std::mutex> l(g_chk.m);
+        g_chk.pkg = pkg;
+        g_chk.kind.clear(); g_chk.version.clear(); g_chk.title.clear(); g_chk.title_id.clear();
+        g_chk.verdict.clear();
+        g_chk.issues.clear();
+        g_chk.size = 0;
+        g_chk.installed = g_chk.finished = false;
+    }
+    reset_install(T(L"Checking the package…"));
+    auto line = [](const std::string& l) {
+        std::lock_guard<std::mutex> g(g_chk.m);
+        if (l.rfind("@info ", 0) == 0) {
+            auto f = split_bar(widen(l.substr(6)));
+            if (f.size() >= 6) {
+                g_chk.kind = f[0]; g_chk.version = f[1];
+                g_chk.size = _wcstoui64(f[2].c_str(), nullptr, 10);
+                g_chk.installed = f[3] == L"1";
+                g_chk.title_id = f[4];
+                for (size_t n = 5; n < f.size(); ++n) g_chk.title += (n > 5 ? L"|" : L"") + f[n];
+            }
+        } else if (l.rfind("@issue ", 0) == 0) g_chk.issues.push_back(split_bar(widen(l.substr(7))));
+        else if (l.rfind("@verdict ", 0) == 0) g_chk.verdict = widen(l.substr(9));
+        else if (!l.empty() && g_chk.verdict.empty() && l.find("Error") != std::string::npos)
+            g_chk.issues.push_back({widen(l)});
+    };
+    auto end = [] {
+        std::lock_guard<std::mutex> g(g_chk.m);
+        if (g_chk.verdict.empty()) {
+            g_chk.verdict = L"refuse";
+            if (g_chk.issues.empty()) g_chk.issues.push_back({T(L"The installer ended without finishing.")});
+        }
+        g_chk.finished = true;
+    };
+    Mode from = g_mode;
+    if (run_backend(L"check " + quote(pkg) + L" " + quote(g_games_dir) + L" --menu", line, end)) {
+        g_install_from = from;
+        g_mode = Mode::Installing;
+    }
+}
+
+static void install_package()
+{
+    std::wstring pkg = pick_pkg();
+    if (!pkg.empty()) check_package(pkg);
 }
 
 static void start_game()
@@ -1489,6 +1619,7 @@ static std::wstring human_bytes(unsigned long long b)
 {
     wchar_t buf[32];
     if (b >= (1ull << 30)) swprintf(buf, 32, L"%.1f GB", b / 1073741824.0);
+    else if (b < (10ull << 20)) swprintf(buf, 32, L"%.1f MB", b / 1048576.0);
     else swprintf(buf, 32, L"%.0f MB", b / 1048576.0);
     return buf;
 }
@@ -1549,6 +1680,77 @@ static void draw_message(float t)
     text(T(L"OK"), f_body, x + w - 150, y + h - 62, 120, 42);
     f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
     f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+}
+
+// What the chosen PKG is, what the player should know, and Install / Cancel (or only OK when the
+// port cannot use it).
+static void draw_confirm(float t)
+{
+    std::lock_guard<std::mutex> l(g_chk.m);
+    bool refuse = g_chk.verdict == L"refuse", warn = g_chk.verdict == L"warn";
+    color(0, 0, 0, 0.55f);
+    g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
+    std::wstring what;
+    if (!g_chk.kind.empty()) {
+        std::wstring kind = g_chk.kind == L"update" ? F(T(L"Update {0}"), version_label(g_chk.version))
+                            : g_chk.kind == L"dlc"  ? T(L"Add-on")
+                                                    : F(T(L"Game {0}"), version_label(g_chk.version));
+        what = g_chk.title + L"\n" + kind + L"   ·   " + human_bytes(g_chk.size) + L"   ·   " + g_chk.title_id;
+    }
+    std::wstring body;
+    for (auto& i : g_chk.issues) body += (body.empty() ? L"" : L"\n\n") + std::wstring(L"•  ") + issue_text(i);
+    if (!refuse) {
+        if (g_chk.installed) body += (body.empty() ? L"" : L"\n\n") + T(L"This package is already installed: installing it again only checks its files.");
+        else if (!warn) body += (body.empty() ? L"" : L"\n\n") + T(L"The package is what this port expects.");
+        if (warn) body += L"\n\n" + T(L"You can install it anyway, but the port was not made for it: problems that come from this package are not port bugs.");
+    }
+    float w = 820, x = (1280 - w) / 2;
+    IDWriteTextLayout* lay = nullptr;
+    g_dw->CreateTextLayout(body.c_str(), (UINT32)body.size(), f_body, w - 60, 1000, &lay);
+    DWRITE_TEXT_METRICS m = {};
+    if (lay) lay->GetMetrics(&m);
+    float top = what.empty() ? 66 : 136;
+    float h = top + 90 + std::min(330.0f, m.height), y = (720 - h) / 2;
+    draw_panel(x, y, w, h);
+    if (refuse) color(1.0f, 0.45f, 0.40f, 1); else if (warn) color(1.0f, 0.78f, 0.30f, 1); else white(1);
+    glyph(refuse ? 0xE711 : warn ? 0xE7BA : 0xE896, f_icon_small, x + 24, y + 18, 40, 40);
+    white(1);
+    text(refuse ? T(L"This package cannot be installed") : warn ? T(L"Check before installing") : T(L"Install this package?"),
+         f_item, x + 72, y + 22, w - 100, 34);
+    if (!what.empty()) {
+        white(0.07f);
+        fill(x + 30, y + 66, w - 60, 56, 3);
+        white(0.92f);
+        text(what, f_small, x + 44, y + 72, w - 88, 48);
+    }
+    white(0.85f);
+    if (lay) {
+        g_rt->PushAxisAlignedClip(D2D1::RectF(x + 30, y + top, x + w - 30, y + h - 70), D2D1_ANTIALIAS_MODE_ALIASED);
+        g_rt->DrawTextLayout(D2D1::Point2F(x + 30, y + top), lay, g_brush);
+        g_rt->PopAxisAlignedClip();
+        lay->Release();
+    }
+    hit_modal();
+    std::vector<std::wstring> labels;
+    if (refuse) labels = {T(L"OK")};
+    else labels = {warn ? T(L"Install anyway") : T(L"Install"), T(L"Cancel")};
+    float bx = x + w - 30;
+    for (int b = (int)labels.size() - 1; b >= 0; --b) {
+        float bw = b == 0 && labels.size() > 1 ? 230 : 150;
+        bx -= bw;
+        int id = refuse ? 1 : b;
+        bool sel = refuse || g_confirm_btn == id;
+        hit(bx, y + h - 62, bw, 42, [id] { g_confirm_btn = id; }, [id] { g_confirm_btn = id; on_key(K_OK); });
+        white(sel ? 0.95f : 0.14f);
+        fill(bx, y + h - 62, bw, 42, 4);
+        if (sel) color(0.04f, 0.10f, 0.25f, 1); else white(0.95f);
+        f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+        f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+        text(labels[b], f_body, bx, y + h - 62, bw, 42);
+        f_body->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+        f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        bx -= 14;
+    }
 }
 
 static void draw_addons(float t)
@@ -1763,18 +1965,34 @@ static void draw_language(float t)
 static void poll_install()
 {
     if (g_mode != Mode::Installing) return;
-    std::wstring done, error;
+    {
+        std::lock_guard<std::mutex> l(g_chk.m);
+        if (g_chk.finished) {   // the check is in: the player decides
+            g_chk.finished = false;
+            {
+                std::lock_guard<std::mutex> g(g_inst.m);
+                g_inst.running = false;
+            }
+            g_confirm_btn = g_chk.verdict == L"ok" ? 0 : 1;   // a warning: Cancel has the focus
+            g_mode = Mode::Confirm;
+            return;
+        }
+    }
+    std::wstring done, error, warn;
     {
         std::lock_guard<std::mutex> l(g_inst.m);
         if (!g_inst.finished) return;
         g_inst.finished = false;
         done = g_inst.done;
         error = g_inst.error;
+        warn = g_inst.warn;
     }
     scan_games();
     build_settings();
     Mode back = g_install_from == Mode::Addons ? Mode::Addons : Mode::Home;
     if (!error.empty()) message(T(L"The installation was not completed"), error, back);
+    else if (!warn.empty())
+        message(T(L"Warning"), F(T(L"The package was installed in:\n{0}"), done) + L"\n\n" + warn, back);
     else message(T(L"Installation complete"), F(T(L"The package was installed in:\n{0}"), done), back);
     g_row = Row::Games;
 }
@@ -1807,6 +2025,10 @@ static void render()
     case Mode::Update: draw_update(t); break;
     case Mode::Updating: draw_updating(t); break;
     case Mode::Language: draw_language(t); break;
+    case Mode::Confirm:
+        if (g_install_from == Mode::Addons) draw_addons(t); else draw_home(t, dt);
+        draw_confirm(t);
+        break;
     case Mode::Message:
         if (g_msg_back == Mode::Settings) draw_settings(t, dt);
         else if (g_msg_back == Mode::Addons) draw_addons(t);
@@ -1839,6 +2061,23 @@ static void on_key(Key k)
         return;
     case Mode::Installing:
         return;
+    case Mode::Confirm: {
+        bool refuse;
+        std::wstring pkg;
+        {
+            std::lock_guard<std::mutex> l(g_chk.m);
+            refuse = g_chk.verdict == L"refuse";
+            pkg = g_chk.pkg;
+        }
+        Mode back = g_install_from == Mode::Addons ? Mode::Addons : Mode::Home;
+        if (k == K_LEFT || k == K_RIGHT) { if (!refuse) g_confirm_btn = k == K_LEFT ? 0 : 1; }
+        else if (k == K_BACK) g_mode = back;
+        else if (k == K_OK) {
+            if (refuse || g_confirm_btn == 1) g_mode = back;
+            else start_install(pkg);
+        }
+        return;
+    }
     case Mode::Language:
         if (k == K_UP || k == K_DOWN) {
             g_lang_pick = (g_lang_pick + (k == K_UP ? LANG_COUNT - 1 : 1)) % LANG_COUNT;
@@ -2113,6 +2352,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic));
     create_formats();
     if (!g_lang_chosen) g_mode = Mode::Language;
+    else {
+        // A .pkg given to the launcher (dropped on its icon, "Open with"): checked as if chosen.
+        int argc = 0;
+        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        if (argv && argc > 1 && file_exists(argv[1])) check_package(argv[1]);
+        if (argv) LocalFree(argv);
+    }
 
     WNDCLASSW wc = {};
     wc.lpfnWndProc = wndproc;
