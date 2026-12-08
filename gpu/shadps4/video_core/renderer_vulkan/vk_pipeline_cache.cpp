@@ -463,6 +463,10 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
     if (!compiler->HasCapacity()) {
         return false;
     }
+    if (std::getenv("GOW3_SHADER_TRACE")) {
+        std::fprintf(stderr, "QueueShader %#llx stage %u perm %zu initial %d\n",
+                     (unsigned long long)params.hash, unsigned(stage), permutation, int(initial));
+    }
     PhaseTimer snapshot{g_gow3_snapshot_ns};
     auto build = std::make_shared<AsyncShaderCompilation>();
     build->device = instance.GetDevice();
@@ -492,9 +496,12 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
             ++g_gow3_pool_reuses;
         }
         // gow3: the GPU thread waits until all guest reads and specialization are captured.
+        // gow3: passes may change the runtime info while translating (clip distance emulation adds
+        // a fragment input); the key is the draw's own runtime info, or no later draw matches it.
+        const Shader::RuntimeInfo key_runtime = build->runtime;
         build->ir.emplace(Shader::TranslateProgram(build->code, *build->pools, build->info,
                                                    build->runtime, profile));
-        build->spec = Shader::StageSpecialization(build->info, build->runtime, profile, binding);
+        build->spec = Shader::StageSpecialization(build->info, key_runtime, profile, binding);
         build->fetch.Capture(build->info);
         return true;
     })) {
@@ -1163,8 +1170,11 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
     CompileTimer timer;
 
-    const auto ir_program = Shader::TranslateProgram(code, pools, info, runtime_info, profile);
-    auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, runtime_info, ir_program, binding);
+    // gow3: translation may change the runtime info (clip distance emulation adds a fragment
+    // input); the caller's copy stays the draw's key (StageSpecialization after this call).
+    Shader::RuntimeInfo translated = runtime_info;
+    const auto ir_program = Shader::TranslateProgram(code, pools, info, translated, profile);
+    auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, translated, ir_program, binding);
     DumpShader(spv, info.pgm_hash, info.hw_stage, perm_idx, "spv");
 
     vk::ShaderModule module;
@@ -1314,6 +1324,59 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
         if (program->pending || std::ranges::find(program->failed_permutations, spec) !=
                                     program->failed_permutations.end()) {
             return {};
+        }
+        if (std::getenv("GOW3_SHADER_TRACE") && !program->modules.empty()) {
+            const auto& o = program->modules.back().spec;
+            std::string why;
+            if (spec.vs_attribs != o.vs_attribs) why += " vs_attribs";
+            if (spec.runtime_info != o.runtime_info) {
+                why += " runtime_info";
+                const auto& a = spec.runtime_info;
+                const auto& b = o.runtime_info;
+                if (!(a.props == b.props)) why += ".props";
+                if (!a.HasSameSwInfo(b.sw)) why += ".sw";
+                if (a.hw_stage == Shader::HwStage::Fragment) {
+                    const auto& x = a.hw.fs;
+                    const auto& y = b.hw.fs;
+                    for (u32 i = 0; i < Shader::MaxColorBuffers; ++i) {
+                        if (!(x.color_buffers[i] == y.color_buffers[i])) {
+                            char t[96];
+                            std::snprintf(t, sizeof(t), ".cb%u(df %u/%u nf %u/%u ef %u/%u)", i,
+                                          u32(x.color_buffers[i].data_format), u32(y.color_buffers[i].data_format),
+                                          u32(x.color_buffers[i].num_format), u32(y.color_buffers[i].num_format),
+                                          u32(x.color_buffers[i].export_format), u32(y.color_buffers[i].export_format));
+                            why += t;
+                        }
+                    }
+                    if (!(x.en_flags == y.en_flags)) why += ".en";
+                    if (!(x.addr_flags == y.addr_flags)) why += ".addr";
+                    if (x.num_inputs != y.num_inputs) why += ".ninputs" + std::to_string(x.num_inputs) + "/" + std::to_string(y.num_inputs);
+                    else if (!std::ranges::equal(x.inputs.begin(), x.inputs.begin() + x.num_inputs,
+                                                 y.inputs.begin(), y.inputs.begin() + y.num_inputs))
+                        why += ".inputs";
+                    if (x.z_export_format != y.z_export_format) why += ".z";
+                    if (x.num_samples != y.num_samples) why += ".samples";
+                    if (x.mrtz_mask != y.mrtz_mask) why += ".mrtz";
+                    if (x.front_face_all_bits != y.front_face_all_bits) why += ".ff";
+                    if (x.dual_source_blending != y.dual_source_blending) why += ".dual";
+                    if (x.clip_distance_emulation != y.clip_distance_emulation) why += ".clip";
+                    if (x.motion_vectors != y.motion_vectors) why += ".mv";
+                } else if (!a.HasSameHwInfo(b.hw)) {
+                    why += ".hw" + std::to_string(u32(a.hw_stage));
+                }
+            }
+            if (spec.fetch_shader_data != o.fetch_shader_data) why += " fetch";
+            if (spec.fmasks != o.fmasks) why += " fmasks";
+            if (spec.start != o.start) why += " start";
+            if (spec.bitset != o.bitset) why += " bitset";
+            for (u32 i = 0; i < spec.buffers.size() && i < o.buffers.size(); ++i)
+                if (spec.buffers[i] != o.buffers[i]) why += " buf" + std::to_string(i);
+            for (u32 i = 0; i < spec.images.size() && i < o.images.size(); ++i)
+                if (spec.images[i] != o.images[i]) why += " img" + std::to_string(i);
+            for (u32 i = 0; i < spec.samplers.size() && i < o.samplers.size(); ++i)
+                if (spec.samplers[i] != o.samplers[i]) why += " smp" + std::to_string(i);
+            std::fprintf(stderr, "NewPerm %#llx perm %zu:%s\n", (unsigned long long)params.hash,
+                         perm_idx, why.c_str());
         }
         if (compile_async) {
             QueueShader(*program, hw_stage, sw_stage, params, runtime_info, binding, perm_idx, false,

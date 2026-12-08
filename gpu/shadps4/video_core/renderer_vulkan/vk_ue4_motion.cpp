@@ -2,6 +2,7 @@
 // gow3 U2: UE4 motion vectors and their debug view (vk_ue4_motion.h).
 
 #include "video_core/renderer_vulkan/vk_ue4_motion.h"
+#include "video_core/renderer_vulkan/vk_ue4_view.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -22,10 +23,10 @@ namespace Vulkan {
 
 namespace {
 
-// View uniform buffer offsets (vk_ue4_frame_map.cpp, study-taau-frame-map.md section 3).
-constexpr u32 OffsetClipToPrevClip = 1824;
-constexpr u32 OffsetViewSize = 1952;
-constexpr u32 OffsetFrameNumber = 2140;
+// View uniform buffer offsets of the engine version (vk_ue4_view.h).
+#define OffsetClipToPrevClip (Ue4View::Get().clip_to_prev_clip)
+#define OffsetViewSize (Ue4View::Get().view_size)
+#define OffsetFrameNumber (Ue4View::Get().frame_number)
 
 struct MotionPush {
     std::array<float, 16> clip_to_prev_clip;

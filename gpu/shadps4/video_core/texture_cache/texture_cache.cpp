@@ -704,8 +704,10 @@ void TextureCache::LogTexelStats(Image& image) {
                       format == vk::Format::eR16G16Sfloat || format == vk::Format::eR16Sfloat;
     const bool single = format == vk::Format::eR32G32B32A32Sfloat ||
                         format == vk::Format::eR32G32Sfloat || format == vk::Format::eR32Sfloat;
-    if ((!half && !single) || info.props.is_depth || info.size.width > 256 ||
-        info.size.height > 256 || info.size.depth != 1) {
+    const bool packed11 = format == vk::Format::eB10G11R11UfloatPack32;
+    static const u32 max_size = std::getenv("GOW3_CAPTURE_TEXELS") ? 4096u : 256u;
+    if ((!half && !single && !packed11) || info.props.is_depth || info.size.width > max_size ||
+        info.size.height > max_size || info.size.depth != 1) {
         return;
     }
     static std::unordered_set<u64> seen; // GPU thread only
@@ -739,12 +741,12 @@ void TextureCache::LogTexelStats(Image& image) {
         copy.bufferOffset += staging.offset;
     }
     runtime.DownloadImage(&image, staging.buffer, copies);
-    scheduler.DeferPriorityOperation([this, staging, offsets, half, layers, texel_bytes,
+    scheduler.DeferPriorityOperation([this, staging, offsets, half, packed11, layers, texel_bytes,
                                       levels = u32(copies.size()), address = info.guest_address,
                                       width = info.size.width, height = info.size.height,
                                       name = vk::to_string(format)] {
         staging.Invalidate();
-        const u32 components = texel_bytes / (half ? 2 : 4);
+        const u32 components = packed11 ? 3 : texel_bytes / (half ? 2 : 4);
         for (u32 mip = 0; mip < levels; ++mip) {
             const u32 w = std::max(width >> mip, 1u), h = std::max(height >> mip, 1u);
             const u64 count = u64{w} * h * layers * components;
@@ -753,7 +755,19 @@ void TextureCache::LogTexelStats(Image& image) {
             const u8* base = staging.mapped + offsets[mip];
             for (u64 i = 0; i < count; ++i) {
                 float v;
-                if (half) {
+                if (packed11) {
+                    // R 11 bits, G 11 bits, B 10 bits: unsigned floats, 5-bit exponent (bias 15).
+                    u32 word;
+                    std::memcpy(&word, base + (i / 3) * 4, 4);
+                    const u32 c = u32(i % 3);
+                    const u32 bits = c == 0 ? word & 0x7ff : c == 1 ? (word >> 11) & 0x7ff : word >> 22;
+                    const u32 mbits = c == 2 ? 5 : 6;
+                    const u32 e = bits >> mbits, m = bits & ((1u << mbits) - 1);
+                    v = e == 31 ? (m ? std::numeric_limits<float>::quiet_NaN()
+                                     : std::numeric_limits<float>::infinity())
+                        : e == 0 ? std::ldexp(float(m), -14 - int(mbits))
+                                 : std::ldexp(1.0f + float(m) / float(1u << mbits), int(e) - 15);
+                } else if (half) {
                     u16 h16;
                     std::memcpy(&h16, base + i * 2, 2);
                     v = HalfToFloat(h16);
@@ -776,6 +790,26 @@ void TextureCache::LogTexelStats(Image& image) {
                         name.c_str(), mip, static_cast<unsigned long long>(count),
                         static_cast<unsigned long long>(nans), static_cast<unsigned long long>(infs),
                         static_cast<unsigned long long>(nonzero), lo, hi);
+            // Per layer and channel (mip 0 of a layered half image): mean and max.
+            if (mip == 0 && half && components == 4 && layers > 1 && layers <= 8) {
+                const u64 per_layer = u64{w} * h;
+                for (u32 l = 0; l < layers; ++l) {
+                    std::printf("  layer %u:", l);
+                    for (u32 c = 0; c < 4; ++c) {
+                        double sum = 0;
+                        float mx = 0;
+                        for (u64 t = 0; t < per_layer; ++t) {
+                            u16 h16;
+                            std::memcpy(&h16, base + ((l * per_layer + t) * 4 + c) * 2, 2);
+                            const float v = HalfToFloat(h16);
+                            sum += v;
+                            mx = std::max(mx, v);
+                        }
+                        std::printf(" c%u mean %g max %g;", c, sum / double(per_layer), mx);
+                    }
+                    std::printf("\n");
+                }
+            }
         }
         runtime.GetStagingPool().FreeDeferred(staging);
     });
@@ -961,7 +995,7 @@ void TextureCache::InvalidateAlias(Image& image) {
 
 namespace {
 struct ImageWatchSpec {
-    u32 width = 0, height = 0, min_layers = 0;
+    u32 width = 0, height = 0, min_layers = 0, max_layers = ~0u;
     std::atomic<u32> lines{0};
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
 };
@@ -969,7 +1003,8 @@ ImageWatchSpec& ImageWatch() {
     static ImageWatchSpec spec;
     static const bool parsed = [] {
         const char* env = std::getenv("GOW3_IMAGE_WATCH");
-        if (env && std::sscanf(env, "%ux%u:%u", &spec.width, &spec.height, &spec.min_layers) >= 2) {
+        if (env && std::sscanf(env, "%ux%u:%u-%u", &spec.width, &spec.height, &spec.min_layers,
+                               &spec.max_layers) >= 2) {
             const char* lines = std::getenv("GOW3_IMAGE_WATCH_LINES");
             spec.lines = lines && *lines ? u32(std::strtoul(lines, nullptr, 10)) : 4000;
         }
@@ -983,7 +1018,7 @@ ImageWatchSpec& ImageWatch() {
 bool TextureCache::Watched(const ImageInfo& info) const {
     const auto& spec = ImageWatch();
     return spec.width != 0 && info.size.width == spec.width && info.size.height == spec.height &&
-           info.resources.layers >= spec.min_layers;
+           info.resources.layers >= spec.min_layers && info.resources.layers <= spec.max_layers;
 }
 
 void TextureCache::WatchNote(const Image& image, const char* event, const std::string& detail) {

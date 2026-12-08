@@ -259,7 +259,9 @@ uintptr_t runtime_resolve(const char *name, int is_data) {
     if (file) return file;
     uintptr_t extra = runtime_extra_resolve(name);
     if (extra) return extra;
-    return gow3gpu_resolve(name);
+    uintptr_t gpu = gow3gpu_resolve(name);
+    if (gpu) return gpu;
+    return runtime_cg_resolve(name);
 }
 static const struct { const char *nid, *symbol; } import_names[]={
 #include "import_names.inc"

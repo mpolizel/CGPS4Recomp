@@ -188,6 +188,56 @@ def main():
     profile = game_profiles.profile(game)
     if profile['name']:
         print(f'Game profile: {profile["name"]} ({", ".join(profile["modules"])})', flush=True)
+    late_dlss = profile.get('ue4_late_dlss')
+    if late_dlss:
+        # Concrete Genie: render the 3D scene below the output size and let DLSS rebuild it
+        # (medievil.ini cg_render_scale, percent per axis, default 67 = DLSS Quality; 100 = native,
+        # DLSS as anti-aliasing only). Only with the DLSS DLLs beside the runtime and the analysed
+        # eboot; F9 in the game switches to the game's own upscale.
+        import hashlib
+        dlls = all((probe.parent / dll).is_file() for dll in ('gow3_dlss.dll', 'nvngx_dlss.dll'))
+        try:
+            known = hashlib.sha256((game / 'eboot.bin').read_bytes()).hexdigest() == late_dlss['eboot_sha256']
+        except OSError:
+            known = False
+        try:
+            scale = max(33, min(100, int(env.get('GOW3_CG_RENDER_SCALE') or ini_values.get('cg_render_scale') or 67)))
+        except ValueError:
+            scale = 67
+        cvars = []
+        if dlls and known:
+            env.setdefault('GOW3_UE4_DLSS', '1')
+            if scale < 100:
+                # 100 whenever DLSS cannot run (no NVIDIA RTX) or F9 switched it off.
+                cvars.append(f"r.ScreenPercentage@{late_dlss['screen_percentage_slot']:#x}={scale}|100")
+            print(f'DLSS: on, 3D scene at {scale}% of the output (F9: off, native resolution)', flush=True)
+        else:
+            print('DLSS: off (' + ('DLSS DLLs not found' if not dlls else 'unknown game build') + ')', flush=True)
+        # Frame rate (medievil.ini cg_fps): the game caps itself at 30 FPS (t.MaxFPS 30 in its
+        # DefaultGame.ini), which a 100 Hz display shows for 3, 3 and 4 refreshes in turn: judder.
+        # auto: the engine runs free (t.MaxFPS 0, its own ceiling ~62) and the present thread
+        # releases frames at the display refresh divided by 2 or 3, at most 60 (100 Hz: 50, each
+        # frame two refreshes; 60 / 120 Hz: 60; 144 Hz: 48). A number: that limit. game: 30, as
+        # on the PS4.
+        fps = (env.get('GOW3_CG_FPS') or ini_values.get('cg_fps') or 'auto').strip().lower()
+        if known and fps != 'game':
+            limit = 0
+            if fps == 'auto':
+                refresh = graphics_options.display_refresh_hz()
+                limit = next((refresh // n for n in (1, 2, 3, 4) 
+                              if refresh % n == 0 and 30 <= refresh // n <= 60),
+                             min(60, refresh // 2))
+            else:
+                try:
+                    limit = max(20, min(120, int(fps)))
+                except ValueError:
+                    limit = 0
+            cvars.append(f"t.MaxFPS@{late_dlss['max_fps_slot']:#x}=0")
+            if limit:
+                env.setdefault('GOW3_FPS_LIMIT', str(limit))
+            print(f"Frame rate: {env.get('GOW3_FPS_LIMIT', 'unlimited')} FPS (cg_fps={fps})", flush=True)
+        if cvars:
+            env.setdefault('GOW3_UE4_FORCE_CVARS', ';'.join(cvars))
     engine_fps = int(graphics['engine_fps'])
     if graphics_options.no_frame_caps(ini_values):
         engine_fps = 1000  # no engine bound (UE4 SmoothedFrameRateRange); the present limit is off too
@@ -220,6 +270,10 @@ def main():
         env.setdefault('GOW3_STREAM_CLEAN', '1')
     for key, value in profile['env'].items():
         env.setdefault(key, value)
+    # Values the game needs over the launcher's presentation defaults (the user's own still win).
+    for key, value in profile.get('env_override', {}).items():
+        if key not in given:
+            env[key] = value
     profile_ue4 = bool(profile.get('ue4_render_scale'))
     if profile_ue4:
         import ue4_override
@@ -263,6 +317,8 @@ def main():
                     env.pop(key, None)
         run_script('link_libc.py', game, '--out', out)
         run_script('link_modules.py', game, '--out', out, '--modules', *profile['modules'])
+        # Exports of the linked modules, for sceKernelLoadStartModule / sceKernelDlsym.
+        env['GOW3_MODULE_EXPORTS'] = str(out / 'module_exports.txt')
         run_script('content_profile.py', game, '--out', out, '--sku', env.get('GOW3_CONTENT_SKU', 'full'))
 
         from patches import (eboot_matches, game_app_version, game_profile, game_title_id,
@@ -286,7 +342,8 @@ def main():
             # The patch notes give the direct memory and VBlank rate the selected patches need.
             names = selected_patches(profile[1], profile[2], env.get('GOW3_PATCHES', ''), env.get('GOW3_PATCHES_ONLY') == '1')
             # medievil.ini decides the resolution and frame rate patches (in-game menu, launcher).
-            if not profile_ue4:  # God of War III's resolution / frame rate patch names
+            if not profile_ue4 and profile[1].name not in ('ConcreteGenie.xml',):
+                # God of War III's resolution / frame rate patch names
                 names = graphics_options.patch_names(names, graphics)
             env['GOW3_PATCHES'] = ';'.join(names)
             env['GOW3_PATCHES_ONLY'] = '1'

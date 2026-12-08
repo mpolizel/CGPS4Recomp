@@ -267,7 +267,13 @@ void FrameCapture::StartForTarget(const VideoCore::ImageInfo* const* colors, u32
 void FrameCapture::BeginPass(const VideoCore::ImageInfo* const* colors, u32 num_colors,
                              const VideoCore::ImageInfo* depth) {
     // gow3: a recording started by StartForTarget may see no frame boundary while a level loads.
-    if (state.load(std::memory_order_relaxed) == Recording && entries.size() >= 400) {
+    // gow3 GOW3_CAPTURE_MAX_PASSES=N: record N passes across frame boundaries (level loads).
+    static const size_t max_passes = [] {
+        const char* env = std::getenv("GOW3_CAPTURE_MAX_PASSES");
+        return env && *env ? size_t(std::strtoull(env, nullptr, 10)) : size_t{0};
+    }();
+    if (state.load(std::memory_order_relaxed) == Recording &&
+        entries.size() >= (max_passes ? max_passes : 400)) {
         Write(last_presented.load(std::memory_order_relaxed));
         entries.clear();
         pending_sampled.clear();
@@ -297,7 +303,7 @@ void FrameCapture::BeginPass(const VideoCore::ImageInfo* const* colors, u32 num_
     const bool saw_scene = std::ranges::any_of(
         entries, [](const Entry& e) { return !e.compute && e.depth.address != 0; });
     if (display && new_pass &&
-        (state.load(std::memory_order_relaxed) != Recording || saw_scene)) {
+        (state.load(std::memory_order_relaxed) != Recording || (saw_scene && !max_passes))) {
         if (state.load(std::memory_order_relaxed) == Recording) {
             Write(last_presented.load(std::memory_order_relaxed));
             entries.clear();

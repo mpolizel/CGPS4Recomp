@@ -11,7 +11,11 @@
 #include <windows.h>
 #endif
 typedef struct { int type; } GuestAttr;
-typedef struct { pthread_mutex_t native; } GuestMutex;
+/* The guest's own libc (libc.prx, linked natively) touches fields of the FreeBSD struct
+ * pthread_mutex behind a handle (m_flags/m_count at +0x20..): the handle has that struct's size,
+ * zeroed, or those writes land in the next heap block (it corrupted winpthreads' mutex object). */
+typedef struct { pthread_mutex_t native; uint32_t magic; uint8_t guest_view[0x80 - 16]; } GuestMutex;
+#define MUTEX_MAGIC 0x4d757458u
 static size_t created, locks, unlocks;
 static int32_t orbis_error(int e) {
     if (!e) return 0;
@@ -51,7 +55,7 @@ static ABI int32_t mutex_init(GuestMutex **out, GuestAttr **attr, const char *na
     if (!out || (attr && !*attr)) return orbis_error(EINVAL);
     int type = attr ? (*attr)->type : 1;
     if (type < 1 || type > 4) return orbis_error(EINVAL);
-    GuestMutex *mutex = malloc(sizeof(*mutex));
+    GuestMutex *mutex = calloc(1, sizeof(*mutex));
     if (!mutex) return orbis_error(ENOMEM);
     pthread_mutexattr_t native_attr;
     int e = pthread_mutexattr_init(&native_attr);
@@ -61,7 +65,7 @@ static ABI int32_t mutex_init(GuestMutex **out, GuestAttr **attr, const char *na
     if (!e) e = pthread_mutex_init(&mutex->native, &native_attr);
     pthread_mutexattr_destroy(&native_attr);
     if (e) { free(mutex); return orbis_error(e); }
-    *out = mutex; ++created; return 0;
+    mutex->magic = MUTEX_MAGIC; *out = mutex; ++created; return 0;
 }
 static pthread_mutex_t static_init = PTHREAD_MUTEX_INITIALIZER;
 /* Statically initialized handles (0/1) are created once, even under contention. */
@@ -69,7 +73,14 @@ static int32_t ensure_mutex(GuestMutex **mutex) {
     if (!mutex) return orbis_error(EINVAL);
     uintptr_t value = __atomic_load_n((uintptr_t *)mutex, __ATOMIC_ACQUIRE);
     if (value == 2) return orbis_error(EINVAL);
-    if (value >= 2) return 0;
+    if (value >= 2) {
+        const GuestMutex *m = (const GuestMutex *)value;
+        if (value < 0x10000 || m->magic != MUTEX_MAGIC) {
+            fprintf(stderr, "mutex: bad handle %p at %p\n", (void *)value, (void *)mutex);
+            return orbis_error(EINVAL);
+        }
+        return 0;
+    }
     pthread_mutex_lock(&static_init);
     int32_t e = 0;
     if ((uintptr_t)*mutex < 2) {
@@ -121,6 +132,7 @@ static ABI int32_t mutex_destroy(GuestMutex **mutex) {
     GuestMutex *dead = *mutex;
     if (pthread_mutex_trylock(&dead->native)) return orbis_error(EBUSY); /* still held */
     pthread_mutex_unlock(&dead->native);
+    dead->magic = 0x44656164u; /* retired: a later use is reported (ensure_mutex) */
     *mutex = (GuestMutex *)(uintptr_t)2;
     pthread_mutex_lock(&retired_lock);
     GuestMutex *oldest = retired[retired_next];
@@ -128,6 +140,7 @@ static ABI int32_t mutex_destroy(GuestMutex **mutex) {
     retired_next = (retired_next + 1) % RETIRED;
     pthread_mutex_unlock(&retired_lock);
     if (oldest) {
+        oldest->magic = 0;
         pthread_mutex_destroy(&oldest->native);
         free(oldest);
     }
@@ -153,12 +166,12 @@ static ABI int32_t mutex_timedlock(GuestMutex **mutex, uint32_t usec) {
 /* Condition variables: opaque handles over host pthread_cond (CLOCK_REALTIME,
  * like FreeBSD's default), sharing the host mutex behind GuestMutex. */
 /* seq: the WaitOnAddress word of the futex condition variables (futex_cond_wait). */
-typedef struct { pthread_cond_t native; volatile int seq; } GuestCond;
+typedef struct { pthread_cond_t native; volatile int seq; uint8_t guest_view[0x40 - 12]; } GuestCond; /* sized like GuestMutex's note */
 static size_t conds, waits, wakeups;
 static ABI int32_t cond_init(GuestCond **out, void **attr, const char *name) {
     (void)attr; (void)name;
     if (!out) return orbis_error(EINVAL);
-    GuestCond *c = malloc(sizeof(*c));
+    GuestCond *c = calloc(1, sizeof(*c));
     if (!c) return orbis_error(ENOMEM);
     int e = pthread_cond_init(&c->native, NULL);
     if (e) { free(c); return orbis_error(e); }

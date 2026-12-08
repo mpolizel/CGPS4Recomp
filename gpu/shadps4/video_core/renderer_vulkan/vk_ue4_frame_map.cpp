@@ -2,6 +2,9 @@
 // gow3 U1: UE4 frame map, log only (vk_ue4_frame_map.h).
 
 #include "video_core/renderer_vulkan/vk_ue4_frame_map.h"
+#include "video_core/renderer_vulkan/vk_ue4_view.h"
+
+extern "C" unsigned char* runtime_image_base(void);
 
 #include <algorithm>
 #include <cmath>
@@ -16,20 +19,24 @@ namespace {
 // View uniform buffer offsets in bytes (UE 4.21, checked in two captures: study-taau-frame-map.md
 // section 3).
 constexpr u32 OffsetViewToClipJitter = 384 + 2 * 16; // ViewToClip row 2, x and y
-constexpr u32 OffsetClipToPrevClip = 1824;
-constexpr u32 OffsetJitter = 1888;
-constexpr u32 OffsetViewSize = 1952;
-constexpr u32 OffsetBufferSize = 1968;
-constexpr u32 OffsetPreExposure = 2004;
-constexpr u32 OffsetNearPlane = 2112;
-constexpr u32 OffsetMipBias = 2128;
-constexpr u32 OffsetFrameNumber = 2140;
-constexpr u32 OffsetFrameIndex = 2144;
-constexpr u32 OffsetCameraCut = 2148;
+// The engine version's (vk_ue4_view.h); 0: the field does not exist there (read as 0).
+#define OffsetClipToPrevClip (Ue4View::Get().clip_to_prev_clip)
+#define OffsetJitter (Ue4View::Get().jitter)
+#define OffsetViewSize (Ue4View::Get().view_size)
+#define OffsetBufferSize (Ue4View::Get().buffer_size)
+#define OffsetPreExposure (Ue4View::Get().pre_exposure)
+#define OffsetNearPlane (Ue4View::Get().near_plane)
+#define OffsetMipBias (Ue4View::Get().mip_bias)
+#define OffsetFrameNumber (Ue4View::Get().frame_number)
+#define OffsetFrameIndex (Ue4View::Get().frame_index)
+#define OffsetCameraCut (Ue4View::Get().camera_cut)
 
 template <typename T>
 T Load(const u8* data, u32 offset) {
-    T value;
+    T value{};
+    if (offset == 0) {
+        return value; // not in this engine version's View buffer
+    }
     std::memcpy(&value, data + offset, sizeof(T));
     return value;
 }
@@ -162,7 +169,7 @@ void Ue4FrameMap::OnPass(const Pass& pass) {
         }
     }
 
-    const bool taa_draw = !pass.compute && (pass.hash == TaaNormal || pass.hash == TaaResponsive);
+    const bool taa_draw = !pass.compute && Ue4View::IsTaa(pass.hash);
     const bool taa_dispatch = pass.compute && pass.hash == TaaCompute;
     if (taa_draw || taa_dispatch) {
         if (frame.taa_draws + frame.taa_dispatches == 0) {
@@ -455,6 +462,27 @@ void Ue4FrameMap::Close() {
                      counts.gaps, counts.repeats, jitters.size(), counts.history_drops,
                      counts.param_changes, counts.max_camera_pixels, counts.unshown));
         Print("UE4 frame map: last frame: " + Describe(frame));
+        // GOW3_PEEK="f:0x5c8f600,p:0x5cd2b70": floats in the eboot's data (image offsets); p: follows a pointer first and shows two floats (a console variable's
+        // game/render thread values). Diagnostics: which value the game really uses.
+        if (const char* peek = std::getenv("GOW3_PEEK")) {
+            std::string line = "UE4 peek:";
+            for (const char* s = peek; *s;) {
+                const char kind = *s;
+                const unsigned long long offset = std::strtoull(s + 2, nullptr, 0);
+                const auto* at = runtime_image_base() + offset;
+                if (kind == 'p') {
+                    const auto* data = *reinterpret_cast<const float* const*>(at);
+                    line += data ? Format(" %#llx->%g/%g", offset, data[0], data[1])
+                                 : Format(" %#llx->null", offset);
+                } else {
+                    line += Format(" %#llx=%g", offset, *reinterpret_cast<const float*>(at));
+                }
+                s = std::strpbrk(s, ",;");
+                if (!s) break;
+                ++s;
+            }
+            Print(line);
+        }
         counts = {};
         jitters.clear();
     }

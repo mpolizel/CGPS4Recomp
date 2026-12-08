@@ -10,6 +10,11 @@ if (NOT CMAKE_BUILD_TYPE)
 endif()
 # Frame pointers keep the loader's thread dumps (watchdog, SIGUSR2 sampling) walkable.
 add_compile_options(-fno-omit-frame-pointer)
+# Concrete Genie port: libc++ 20+ (MSYS2 CLANG64 since late 2026) no longer includes these
+# headers transitively; FFX, sirit and shadPS4 sources relied on that. Force them for C++ on MinGW.
+if(MINGW)
+    string(APPEND CMAKE_CXX_FLAGS " -include cstdlib -include cstdio -include cwchar -include cmath -include new")
+endif()
 
 # gow3: link-time optimization (GOW3_LTO, default on) and profile-guided optimization
 # (GOW3_PGO: off, generate = instrumented build writing into GOW3_PGO_DIR, use = build with that

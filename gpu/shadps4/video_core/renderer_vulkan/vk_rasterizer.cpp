@@ -1554,6 +1554,35 @@ void Rasterizer::DispatchDirect() {
     if (!pipeline) {
         return;
     }
+    // Concrete Genie: UE4 clears the sky light's 64x64 scratch cubemaps to a debug value,
+    // (0, 10000, 0, 0) (ClearScratchCubemaps), before capturing the sky into them. On some loads
+    // the game filters them with no face captured (the scene renders of the capture are never
+    // issued: a load-order race in the game's own logic), and that value then lights the whole
+    // level: blown out and green. The clear is made black, so a skipped capture stays dark; a
+    // capture that does happen overwrites every face, as before.
+    if (const auto& cs = pipeline->GetStage(Shader::SwStage::Compute);
+        cs.pgm_hash == 0xa408dbdd64678c11ull) {
+        for (u32 i = 0; i < cs.buffers.size(); ++i) {
+            if (cs.buffers[i].IsSpecial()) {
+                continue;
+            }
+            const auto sharp = cs.buffers[i].GetSharp(cs);
+            if (!sharp.base_address || sharp.GetSize() < 16 ||
+                !memory->IsValidGpuMapping(sharp.base_address, 16)) {
+                continue;
+            }
+            auto* f = reinterpret_cast<float*>(sharp.base_address);
+            if (f[0] == 0.0f && f[1] == 10000.0f && f[2] == 0.0f && f[3] == 0.0f) {
+                f[1] = 0.0f;
+                static bool told = false;
+                if (!told) {
+                    told = true;
+                    std::printf("gow3: sky light scratch cubemap clear made black\n");
+                    std::fflush(stdout);
+                }
+            }
+        }
+    }
     if (pipelined) {
         PostDraw(pipeline, nullptr, false, 0, &CsRegs());
         return;
@@ -2889,7 +2918,7 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
             // gow3 GOW3_CAPTURE_ON_TARGET (diagnostics): the inputs of the watched pass chain
             // (UE4's sky light integration at a level's load): their texel statistics, read
             // before the layout transition below.
-            if (!is_storage && FrameCapture::TargetRecording()) {
+            if (!is_storage && FrameCapture::TexelRecording()) {
                 texture_cache.LogTexelStats(image);
             }
             // The image is either bound as storage in a separate descriptor or bound as render
@@ -4677,6 +4706,7 @@ bool Rasterizer::ObserveFrameMap(const Pipeline* pipeline) {
     // U4: the first storage image a dispatch writes (the TAAU dispatch's output), to find its
     // image only when DLSS will replace the dispatch.
     std::optional<VideoCore::TextureCache::ImageDesc> written_desc;
+    std::optional<VideoCore::TextureCache::ImageDesc> first_read_desc;
     for (const auto* stage : pipeline->GetStages()) {
         if (!stage) {
             continue;
@@ -4707,6 +4737,11 @@ bool Rasterizer::ObserveFrameMap(const Pipeline* pipeline) {
                                                       u32(tsharp.height) + 1};
                 }
             } else if (pass.num_reads < pass.reads.size()) {
+                // UE 4.17: the upscale draw's picture, for DLSS (vk_ue4_view.h).
+                if (!first_read_desc && stage->sw_stage == Shader::SwStage::Fragment &&
+                    stage->pgm_hash == Ue4View::Get().upscale && ue4_dlss && Ue4Dlss::On()) {
+                    first_read_desc.emplace(tsharp, desc);
+                }
                 pass.read_sizes[pass.num_reads] = {u32(tsharp.width) + 1, u32(tsharp.height) + 1};
                 pass.reads[pass.num_reads++] = tsharp.Address();
             }
@@ -4729,7 +4764,7 @@ bool Rasterizer::ObserveFrameMap(const Pipeline* pipeline) {
             if (pass.num_buffers < pass.buffer_sizes.size()) {
                 pass.buffer_sizes[pass.num_buffers++] = size;
             }
-            if (size == Ue4FrameMap::ViewBytes && !pass.view && address &&
+            if (size == Ue4View::Get().bytes && !pass.view && address &&
                 memory->IsValidGpuMapping(address, size)) {
                 pass.view = reinterpret_cast<const u8*>(address);
             }
@@ -4770,8 +4805,7 @@ bool Rasterizer::ObserveFrameMap(const Pipeline* pipeline) {
             ue4_motion->OnVelocityDraw(cb_descs[0].first, pass.target.address, db_desc.first);
         } else if (!pass.compute && pass.targets >= 3 && db_desc.first) {
             ue4_motion->OnSceneDraw(db_desc.first);
-        } else if ((!pass.compute && (pass.hash == Ue4FrameMap::TaaNormal ||
-                                      pass.hash == Ue4FrameMap::TaaResponsive)) ||
+        } else if ((!pass.compute && Ue4View::IsTaa(pass.hash)) ||
                    taau) {
             ue4_motion->OnTaa(pass.view, std::span(pass.reads.data(), pass.num_reads),
                               pass.compute ? VideoCore::ImageId{} : db_desc.first);
@@ -4792,6 +4826,13 @@ bool Rasterizer::ObserveFrameMap(const Pipeline* pipeline) {
             }
         } else if (ue4_dlss && !pass.compute && pass.targets == 1 && pass.target_rgba16f) {
             ue4_dlss->OnColorTarget(cb_descs[0].first, pass.target.address);
+        } else if (ue4_dlss && first_read_desc && !pass.compute && pass.display &&
+                   pass.targets == 1) {
+            const VideoCore::ImageId input_id = texture_cache.FindImage(*first_read_desc);
+            const auto& [output_id, output_desc] = cb_descs[0];
+            skip = ue4_dlss->OnUpscaleDraw(input_id, output_id, [&] {
+                texture_cache.FindRenderTarget(output_id, output_desc);
+            });
         }
     }
     return skip;

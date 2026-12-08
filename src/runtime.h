@@ -90,6 +90,11 @@ void runtime_mp3_reset(Mp3Decoder *decoder);
 int runtime_mp3_decode(Mp3Decoder *decoder, const unsigned char *data, int size, float *pcm, int max_samples, int *channels);
 uintptr_t runtime_videodec_resolve(const char *name);
 uintptr_t runtime_audio_resolve(const char *name);
+int32_t runtime_audio_open(int32_t user, int32_t type, int32_t index, uint32_t length, uint32_t freq, uint32_t param);
+int32_t runtime_audio_close(int32_t handle);
+int32_t runtime_audio_output(int32_t handle, const void *data);
+int32_t runtime_audio_outputs(const void *params, uint32_t count);
+uintptr_t runtime_audio3d_resolve(const char *name); /* runtime_audio3d.c */
 void runtime_audio_report(void);
 uintptr_t runtime_pad_resolve(const char *name);
 void runtime_pad_report(void);
@@ -107,6 +112,7 @@ void runtime_thread_attach_host(const char *name);
 const char *runtime_thread_name(void *handle);
 uint64_t runtime_memory_flexible_available(void);
 uintptr_t runtime_extra_resolve(const char *name);
+uintptr_t runtime_cg_resolve(const char *name); /* runtime_cg.c: Concrete Genie's extra libraries */
 void runtime_extra_report(void);
 unsigned char *runtime_image_base(void);
 uint64_t runtime_image_size(void);

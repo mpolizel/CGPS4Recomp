@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -48,6 +49,12 @@ public:
     /// sampled float textures' texel statistics, TextureCache::LogTexelStats).
     static bool TargetRecording() {
         return target_recording && state.load(std::memory_order_relaxed) == Recording;
+    }
+    /// gow3 GOW3_CAPTURE_TEXELS=1 (diagnostics): every recording logs the texel statistics of the
+    /// float textures its passes sample (TextureCache::LogTexelStats), not only target recordings.
+    static bool TexelRecording() {
+        static const bool texels = [] { const char* e = std::getenv("GOW3_CAPTURE_TEXELS"); return e && e[0] == '1'; }();
+        return state.load(std::memory_order_relaxed) == Recording && (texels || target_recording);
     }
     static void Draw(u64 vs_hash, u64 ps_hash, u32 num_indices, u32 num_instances);
     static void Dispatch(u64 cs_hash, u32 x, u32 y, u32 z);

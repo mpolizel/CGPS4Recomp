@@ -55,15 +55,46 @@ def setres_slot(elf_path):
 
 
 def paks_dir(game):
-    return Path(game) / 'overbite' / 'content' / 'paks'
+    """The game's Content/Paks: MediEvil's overbite, else the folder holding a *-ps4.pak."""
+    game = Path(game)
+    if (game / 'overbite').is_dir():
+        return game / 'overbite' / 'content' / 'paks'
+    for folder in sorted(game.glob('*/content/paks')):
+        if any(folder.glob('*-ps4.pak')):
+            return folder
+    return game / 'overbite' / 'content' / 'paks'
+
+
+def game_paks(game):
+    """The game's own paks (not the override)."""
+    return [p for p in sorted(paks_dir(game).glob('*-ps4.pak')) if p.name.lower() != PAK_NAME]
+
+
+def pak_version(game):
+    with open(game_paks(game)[0], 'rb') as f:
+        f.seek(-44, 2)
+        return struct.unpack('<II', f.read(8))[1]
+
+
+def config_name(game):
+    """The ini the override replaces: MediEvil's engine PS4Engine.ini (as before); other games
+    their project's PS4Engine.ini, the last layer of the ini hierarchy."""
+    if (Path(game) / 'overbite').is_dir():
+        return CONFIG
+    for pak in game_paks(game):
+        for name in read_index(pak):
+            if name.lower().endswith('/config/ps4/ps4engine.ini') and not name.startswith('Engine/'):
+                return name
+    return CONFIG
 
 
 def read_index(path):
-    """{name: (offset, size, compression, zlib blocks)} of a version 7 pak (unencrypted index)."""
+    """{name: (offset, size, compression, zlib blocks)} of a version 4-7 pak (unencrypted index);
+    block offsets are made relative to the entry (version 4 stores them absolute)."""
     with open(path, 'rb') as f:
         f.seek(os.path.getsize(path) - 44)
         magic, version, index_offset, index_size = struct.unpack('<IIQQ', f.read(24))
-        if magic != PAK_MAGIC or version != 7:
+        if magic != PAK_MAGIC or not 4 <= version <= 7:
             raise ValueError(f'{path.name}: unsupported pak (magic {magic:#x}, version {version})')
         f.seek(index_offset)
         index = f.read(index_size)
@@ -93,7 +124,10 @@ def read_index(path):
             count_blocks, = struct.unpack_from('<i', index, pos)
             pos += 4
             for _ in range(count_blocks):
-                blocks.append(struct.unpack_from('<qq', index, pos))  # [start, end) from the entry
+                start, end = struct.unpack_from('<qq', index, pos)  # [start, end)
+                if version < 5:
+                    start, end = start - offset, end - offset
+                blocks.append((start, end))
                 pos += 16
         pos += 5
         entries[name] = (offset, size, compression, blocks)
@@ -102,7 +136,7 @@ def read_index(path):
 
 def read_file(game, name):
     """A file of the game's own paks (stored or zlib-compressed)."""
-    for pak in sorted(paks_dir(game).glob('pakchunk*-ps4.pak')):
+    for pak in game_paks(game):
         entries = read_index(pak)
         if name in entries:
             offset, size, compression, blocks = entries[name]
@@ -129,7 +163,7 @@ def entry(offset, data):
         struct.pack('<I', 0)
 
 
-def write_pak(path, files, mount='../../../'):
+def write_pak(path, files, mount='../../../', version=7):
     body, records = b'', []
     for name, data in files.items():
         records.append((name, len(body)))
@@ -137,8 +171,9 @@ def write_pak(path, files, mount='../../../'):
     index = fstring(mount) + struct.pack('<i', len(files))
     for (name, offset), data in zip(records, files.values()):
         index += fstring(name) + entry(offset, data)
-    footer = bytes(16) + b'\0' + struct.pack('<IIQQ', PAK_MAGIC, 7, len(body), len(index)) + \
-        hashlib.sha1(index).digest()
+    # Version 7 adds the encryption key GUID in front of the footer; the entries are the same.
+    footer = (bytes(16) if version >= 7 else b'') + b'\0' + \
+        struct.pack('<IIQQ', PAK_MAGIC, version, len(body), len(index)) + hashlib.sha1(index).digest()
     tmp = path.with_suffix('.tmp')
     tmp.write_bytes(body + index + footer)
     tmp.replace(path)
@@ -579,3 +614,15 @@ if __name__ == '__main__':
     args = parser.parse_args()
     print('Render resolution:', apply(args.game, args.output, args.scale, args.quality, args.fps,
                                       args.debug_menu))
+
+
+def apply_cvars(game, values):
+    """Other UE4 games (Concrete Genie, pak version 4): writes the override pak with `values` in the
+    project's PS4Engine.ini [SystemSettings], or removes it when there are none. Returns the pak."""
+    pak = paks_dir(game) / PAK_NAME
+    if not values:
+        pak.unlink(missing_ok=True)
+        return None
+    name = config_name(game)
+    write_pak(pak, {name: set_values(read_file(game, name), values)}, version=pak_version(game))
+    return pak

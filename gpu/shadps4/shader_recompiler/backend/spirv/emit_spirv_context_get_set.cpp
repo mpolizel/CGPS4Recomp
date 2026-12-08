@@ -303,6 +303,14 @@ void EmitSetAttribute(EmitContext& ctx, IR::Attribute attr, Id value, u32 elemen
     if (IR::IsMrt(attr)) {
         const u32 index{u32(attr) - u32(IR::Attribute::RenderTarget0)};
         const auto& info{ctx.frag_outputs.at(index)};
+        // gow3 diagnostics GOW3_SANITIZE_NAN=1: NaN colour outputs written as 0.
+        static const bool sanitize = [] {
+            const char* env = std::getenv("GOW3_SANITIZE_NAN");
+            return env && env[0] == '1';
+        }();
+        if (sanitize && !OutputAttrComponentType(ctx, attr).second) {
+            value = ctx.OpSelect(ctx.F32[1], ctx.OpIsNan(ctx.U1[1], value), ctx.f32_zero_value, value);
+        }
         if (info.num_components == 1) {
             return op_store(info.id);
         } else {

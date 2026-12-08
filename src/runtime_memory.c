@@ -650,8 +650,22 @@ static int overlaps(uintptr_t start, uintptr_t end, int ignore_reserved) {
         if (!ignore_reserved || vmas[i].kind!=KIND_RESERVED) return 1;
     return 0;
 }
+/* Where searches without a hint start (GOW3_VA_SEARCH_BASE, hex or decimal; default USER_MIN).
+ * On a PS4 the kernel puts hint-less mappings in its own system-managed range, so a game may
+ * reserve fixed addresses at the bottom of the user range later (Concrete Genie: 0x1000000000,
+ * 0x2000000000, 0x3000000000); starting higher keeps those free. */
+static uintptr_t search_base(void) {
+    static uintptr_t base;
+    if (!base) {
+        const char *env=getenv("GOW3_VA_SEARCH_BASE");
+        uint64_t v=env ? strtoull(env,NULL,0) : 0;
+        base=(v>=USER_MIN && v<USER_MAX) ? (uintptr_t)v : USER_MIN;
+    }
+    return base;
+}
 /* First-fit search in the PS4 user range, starting from the hint. */
 static uintptr_t find_free(uintptr_t hint, uint64_t size, uint64_t alignment) {
+    if (!hint) hint=search_base();
     uintptr_t at=align_up(hint<USER_MIN ? USER_MIN : hint, alignment);
     for (size_t i=vma_index(at); at+size<=USER_MAX; ++i) {
         if (i==vma_count || vmas[i].start>=at+size) return at;

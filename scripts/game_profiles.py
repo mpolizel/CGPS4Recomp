@@ -18,8 +18,34 @@ MEDIEVIL = {
 # Title IDs of MediEvil releases: America, Europe (also the Digital Deluxe Edition).
 MEDIEVIL_IDS = ('CUSA11227', 'CUSA12982')
 
+# Concrete Genie (2019, Unreal Engine 4, PSVR extras). Same engine family as MediEvil; the UE4
+# render-scale override pak stays off until its console variables are checked on this game.
+CONCRETE_GENIE = {
+    'name': 'Concrete Genie',
+    # The Bink plugin and codec the game loads itself (sceKernelLoadStartModule + sceKernelDlsym):
+    # linked up front, found again by file name (runtime_extra.c).
+    'modules': ('libc.prx', 'libSceFios2.prx', 'libSceNpToolkit2.prx',
+                'prx/bink2ps4.prx', 'prx/binkpluginps4.prx'),
+    'env': {'GOW3_UPSCALER': 'none', 'GOW3_READBACK_LINEAR': '1', 'GOW3_VBLANK_HZ': '60',
+            # Hint-less mappings start above the game's fixed reservations (0x1000000000,
+            # 0x2000000000, 0x3000000000): runtime_memory.c search_base().
+            'GOW3_VA_SEARCH_BASE': '0x8000000000',
+            # UE 4.17's View buffer layout and passes for the UE4 hooks (vk_ue4_view.h).
+            'GOW3_UE4_ENGINE': '4.17'},
+    # DLSS upscaling (run.py): the 3D scene renders at the render scale and DLSS rebuilds the
+    # output size at the game's own upscale. The PlayStation VR plugin sets r.ScreenPercentage by
+    # code, so the runtime sets it as from the console (GOW3_UE4_FORCE_CVARS) through its
+    # IConsoleVariable*, which the registration at 0xc2373c stores at this image offset (01.00).
+    'ue4_late_dlss': {'eboot_sha256': '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79',
+                      'screen_percentage_slot': 0x5cd2b68,
+                      # t.MaxFPS (30 in DefaultGame.ini): registered at 0x2f8f60e, run.py cg_fps.
+                      'max_fps_slot': 0x611d070},
+}
+CONCRETE_GENIE_IDS = ('CUSA11834',)
+
 PROFILES = {
     **{title: MEDIEVIL for title in MEDIEVIL_IDS},
+    **{title: CONCRETE_GENIE for title in CONCRETE_GENIE_IDS},
     'CUSA01623': {
         'name': 'God of War III',
         'modules': ('libc.prx', 'libSceFios2.prx'),
@@ -44,5 +70,6 @@ def profile(game):
     if not found:
         return DEFAULT
     # Only modules the dump actually ships are linked.
-    modules = tuple(m for m in found['modules'] if (Path(game) / 'sce_module' / m).is_file())
+    modules = tuple(m for m in found['modules']
+                    if (Path(game) / (m if '/' in m else f'sce_module/{m}')).is_file())
     return {**found, 'modules': modules}

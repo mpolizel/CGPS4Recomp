@@ -123,12 +123,15 @@ def link(game, out, module_names=DEFAULT_MODULES):
         return identities[key]
 
     exports, by_nid = {}, collections.defaultdict(list)
+    dlsym = []  # (module file name, export NID, image offset): sceKernelDlsym (runtime_extra.c)
     table = []
     base = (size + 65535) & ~65535
     fs_patched = patch_fs_loads(image, main['ph'], 0)
     tls_module = 2
     for filename in module_names:
-        m = module(game / 'sce_module' / filename)
+        # A name with a folder (prx/binkpluginps4.prx) is relative to the game folder: modules the
+        # game loads itself with sceKernelLoadStartModule (Concrete Genie's Bink plugin).
+        m = module(game / filename if '/' in filename else game / 'sce_module' / filename)
         loads = [p for p in m['ph'] if p['type'] in (1, 0x61000010)]
         modsize = max(p['vaddr'] + p['memsz'] for p in loads)
         if base + modsize > 512 * 1024 * 1024:
@@ -188,6 +191,7 @@ def link(game, out, module_names=DEFAULT_MODULES):
                 entry_value = (base + s['value'], 2 if s['type'] == 1 else 1, filename)
                 exports[s['identity']] = entry_value
                 by_nid[(s['identity'][0], s['identity'][1][0])].append(entry_value)
+                dlsym.append((Path(filename).name, s['identity'][0], base + s['value']))
                 count += 1
         fs_patched += patch_fs_loads(image, m['ph'], base)
         table.append(dict(file=filename, base=base, size=modsize, init=base + m['tags'].get(12, 0),
@@ -238,6 +242,8 @@ def link(game, out, module_names=DEFAULT_MODULES):
                   main_tls=dict(zip(('vaddr', 'filesz', 'memsz', 'align'), main_tls_values)),
                   unresolved_imports=unresolved)
     (out / 'link.json').write_text(json.dumps(report, indent=2) + '\n')
+    # One line per export of a linked module: "<file> <NID> <hex image offset>".
+    (out / 'module_exports.txt').write_text(''.join(f'{f} {n} {a:x}\n' for f, n, a in dlsym))
     summary = ', '.join(f"{t['file']}@{t['base']:#x}" for t in table)
     print(f'Linked modules: {summary}; {len(bindings)} native bindings, {len(unresolved)} imports left to the host runtime, '
           f'fs->gs patched={fs_patched}')

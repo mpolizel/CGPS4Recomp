@@ -21,6 +21,7 @@
 #include "video_core/renderer_vulkan/vk_ue4_frame_map.h"
 #include "video_core/renderer_vulkan/vk_ue4_motion.h"
 #include "video_core/renderer_vulkan/vk_ue4_dlss.h"
+#include "video_core/renderer_vulkan/vk_ue4_view.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "gow3_draw_classes.h"
 #include "gow3_sections.h"

@@ -131,6 +131,34 @@ def display_size():
     return 1920, 1080
 
 
+def display_refresh_hz():
+    """The primary display's refresh rate in Hz (as the runtime's SDL sees it), 60 if unknown."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class DEVMODEW(ctypes.Structure):
+            _fields_ = [('dmDeviceName', wintypes.WCHAR * 32), ('dmSpecVersion', wintypes.WORD),
+                        ('dmDriverVersion', wintypes.WORD), ('dmSize', wintypes.WORD),
+                        ('dmDriverExtra', wintypes.WORD), ('dmFields', wintypes.DWORD),
+                        ('dmPosition', ctypes.c_long * 2), ('dmDisplayOrientation', wintypes.DWORD),
+                        ('dmDisplayFixedOutput', wintypes.DWORD), ('dmColor', ctypes.c_short),
+                        ('dmDuplex', ctypes.c_short), ('dmYResolution', ctypes.c_short),
+                        ('dmTTOption', ctypes.c_short), ('dmCollate', ctypes.c_short),
+                        ('dmFormName', wintypes.WCHAR * 32), ('dmLogPixels', wintypes.WORD),
+                        ('dmBitsPerPel', wintypes.DWORD), ('dmPelsWidth', wintypes.DWORD),
+                        ('dmPelsHeight', wintypes.DWORD), ('dmDisplayFlags', wintypes.DWORD),
+                        ('dmDisplayFrequency', wintypes.DWORD)]
+        mode = DEVMODEW()
+        mode.dmSize = ctypes.sizeof(DEVMODEW)
+        if ctypes.windll.user32.EnumDisplaySettingsW(None, -1, ctypes.byref(mode)):  # ENUM_CURRENT_SETTINGS
+            hz = int(mode.dmDisplayFrequency)
+            return hz if hz >= 60 else 60
+    except (AttributeError, OSError):
+        pass
+    return 60
+
+
 def output_size(value):
     """(width, height) of an output_resolution value."""
     value = parse_output(value)

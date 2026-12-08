@@ -436,13 +436,110 @@ static ABI int32_t voiceqos_read(int32_t connection, void *data, uint32_t *size)
     return 0;
 }
 
-/* ---- Dynamic modules: everything the game needs is linked up front ---- */
+/* ---- Dynamic modules: everything the game needs is linked up front ----
+ * link_modules.py writes the exports of every linked module (GOW3_MODULE_EXPORTS: lines of
+ * "<file> <NID> <hex image offset>"). sceKernelLoadStartModule finds a linked module by its
+ * file name and returns a handle; sceKernelDlsym hashes the symbol name to its NID (SHA-1 of the
+ * name and Sony's salt, base64) and looks it up in that module (Concrete Genie's Bink plugin). */
+typedef struct { char file[64]; char nid[12]; uint64_t offset; } ModuleExport;
+static ModuleExport *module_exports;
+static size_t module_export_count;
+static char module_files[16][64];
+static int module_file_count;
+static pthread_once_t module_exports_once=PTHREAD_ONCE_INIT;
+static void module_exports_load(void) {
+    const char *path=getenv("GOW3_MODULE_EXPORTS");
+    FILE *f=path ? fopen(path,"r") : NULL;
+    if (!f) return;
+    char file[64], nid[32]; unsigned long long offset; size_t cap=0;
+    while (fscanf(f,"%63s %31s %llx",file,nid,&offset)==3) {
+        if (module_export_count==cap) {
+            cap=cap ? cap*2 : 1024;
+            ModuleExport *grown=realloc(module_exports,cap*sizeof(*grown));
+            if (!grown) break;
+            module_exports=grown;
+        }
+        ModuleExport *e=&module_exports[module_export_count++];
+        snprintf(e->file,sizeof(e->file),"%s",file); snprintf(e->nid,sizeof(e->nid),"%s",nid); e->offset=offset;
+        int known=0;
+        for (int i=0;i<module_file_count;++i) if (!strcmp(module_files[i],file)) known=1;
+        if (!known && module_file_count<16) snprintf(module_files[module_file_count++],64,"%s",file);
+    }
+    fclose(f);
+}
+static void sha1(const uint8_t *data, size_t length, uint8_t out[20]) {
+    uint32_t h[5]={0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0};
+    uint8_t block[64]; size_t total=length+9, blocks=(total+63)/64;
+    for (size_t b=0;b<blocks;++b) {
+        for (int i=0;i<64;++i) {
+            size_t at=b*64+(size_t)i; uint8_t v=0;
+            if (at<length) v=data[at];
+            else if (at==length) v=0x80;
+            else if (at>=blocks*64-8) v=(uint8_t)(((uint64_t)length*8)>>(8*(blocks*64-1-at)));
+            block[i]=v;
+        }
+        uint32_t w[80];
+        for (int i=0;i<16;++i) w[i]=(uint32_t)block[4*i]<<24|(uint32_t)block[4*i+1]<<16|(uint32_t)block[4*i+2]<<8|block[4*i+3];
+        for (int i=16;i<80;++i) { uint32_t x=w[i-3]^w[i-8]^w[i-14]^w[i-16]; w[i]=x<<1|x>>31; }
+        uint32_t a=h[0],bb=h[1],c=h[2],d=h[3],e=h[4];
+        for (int i=0;i<80;++i) {
+            uint32_t f,k;
+            if (i<20) { f=(bb&c)|(~bb&d); k=0x5A827999; }
+            else if (i<40) { f=bb^c^d; k=0x6ED9EBA1; }
+            else if (i<60) { f=(bb&c)|(bb&d)|(c&d); k=0x8F1BBCDC; }
+            else { f=bb^c^d; k=0xCA62C1D6; }
+            uint32_t t=(a<<5|a>>27)+f+e+k+w[i];
+            e=d; d=c; c=bb<<30|bb>>2; bb=a; a=t;
+        }
+        h[0]+=a; h[1]+=bb; h[2]+=c; h[3]+=d; h[4]+=e;
+    }
+    for (int i=0;i<5;++i) for (int j=0;j<4;++j) out[4*i+j]=(uint8_t)(h[i]>>(24-8*j));
+}
+/* The 11-character NID of a symbol name. */
+static void symbol_nid(const char *name, char out[12]) {
+    static const uint8_t salt[16]={0x51,0x8d,0x64,0xa6,0x35,0xde,0xd8,0xc1,0xe6,0xb0,0x39,0xb1,0xc3,0xe5,0x52,0x30};
+    size_t n=strlen(name); uint8_t buffer[512], digest[20], key[8];
+    if (n>sizeof(buffer)-16) n=sizeof(buffer)-16;
+    memcpy(buffer,name,n); memcpy(buffer+n,salt,16);
+    sha1(buffer,n+16,digest);
+    for (int i=0;i<8;++i) key[i]=digest[7-i];
+    static const char b64[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-";
+    uint64_t v=0; for (int i=0;i<8;++i) v=v<<8|key[i];
+    /* 64 bits as 11 base64 digits: 10 full sextets then the last 4 bits shifted left by 2. */
+    for (int i=0;i<10;++i) out[i]=b64[(v>>(58-6*i))&63];
+    out[10]=b64[(v&15)<<2]; out[11]=0;
+}
+static const char *path_file(const char *path) {
+    const char *slash=strrchr(path,'/');
+    return slash ? slash+1 : path;
+}
 static ABI int32_t load_start_module(const char *path, uint64_t argc, const void *argv, uint32_t flags,
                                      const void *option, int32_t *result) {
     (void)argc; (void)argv; (void)flags; (void)option;
+    pthread_once(&module_exports_once,module_exports_load);
+    const char *file=path ? path_file(path) : "";
+    for (int i=0;i<module_file_count;++i)
+        if (!strcasecmp(module_files[i],file)) {
+            printf("Runtime: sceKernelLoadStartModule(%s) -> linked module, handle %d\n",path,i+1);
+            if (result) *result=0;
+            return i+1;
+        }
     printf("Runtime: sceKernelLoadStartModule(%s) -> not available\n",path ? path : "(null)");
     if (result) *result=0;
     return ERR(2); /* ENOENT */
+}
+static ABI int32_t kernel_dlsym(int32_t handle, const char *symbol, void **address) {
+    pthread_once(&module_exports_once,module_exports_load);
+    if (!symbol || !address || handle<1 || handle>module_file_count) return ERR(E_SRCH);
+    char nid[12]; symbol_nid(symbol,nid);
+    const char *file=module_files[handle-1];
+    for (size_t i=0;i<module_export_count;++i)
+        if (!strcmp(module_exports[i].file,file) && !strcmp(module_exports[i].nid,nid)) {
+            *address=runtime_image_base()+module_exports[i].offset;
+            return 0;
+        }
+    printf("Runtime: sceKernelDlsym(%s, %s) -> not found\n",file,symbol);
+    return ERR(E_SRCH);
 }
 static ABI int32_t posix_fcntl(int32_t fd, int32_t cmd, int64_t arg) {
     (void)fd; (void)arg;
@@ -483,7 +580,7 @@ static ABI __attribute__((noreturn)) void load_exec(const char *path, const void
 }
 
 static const RuntimeExport exports[]={
-    {"sceKernelLoadStartModule",load_start_module}, {"sceKernelDlsym",not_found},
+    {"sceKernelLoadStartModule",load_start_module}, {"sceKernelDlsym",kernel_dlsym},
     {"fcntl",posix_fcntl}, {"pthread_cancel",posix_cancel},
     {"sceHttpGetLastErrno",http_last_errno}, {"sceHttpAbortRequest",ok_noop},
     {"sceHttpGetAllResponseHeaders",http_network}, {"sceHttpGetMemoryPoolStats",http_network},
@@ -578,6 +675,7 @@ static const RuntimeExport exports[]={
     {"_ZN3sce4Json6StringC1ERKS1_",json_nothing}, {"_ZN3sce4Json6StringD1Ev",json_nothing},
     {"_ZNK3sce4Json5Value10getBooleanEv",json_zero}, {"_ZNK3sce4Json5Value10getIntegerEv",json_zero},
     {"_ZNK3sce4Json5Value11getUIntegerEv",json_zero}, {"_ZNK3sce4Json5Value5countEv",json_zero},
+    {"_ZNK3sce4Json5ValuecvbEv",json_zero}, /* operator bool: every value here is null */
     {"_ZNK3sce4Json5Value9getStringEv",json_null_value},
     {"_ZNK3sce4Json5ValueixEPKc",json_null_value}, {"_ZNK3sce4Json5ValueixEm",json_null_value},
     {"_ZNK3sce4Json6String4sizeEv",json_zero}, {"_ZNK3sce4Json6String5c_strEv",json_c_str},
@@ -607,7 +705,9 @@ static uintptr_t ue4_setres_slot(void) {
 }
 /* Sets a console variable on the calling (game) thread through `slot`, the image offset of its
  * IConsoleVariable* (a TAutoConsoleVariable's +8); 0 when the variable is not where expected. */
-static int ue4_set_cvar(uintptr_t slot, const char *name, const char *text) {
+/* forced_flags: the priority to set with (UE4 ECVF_SetBy*, e.g. 0x9000000 SetByConsole) instead of
+ * the variable's own; 0 keeps its own. */
+static int ue4_set_cvar_as(uintptr_t slot, const char *name, const char *text, uint32_t forced_flags) {
     uint16_t value[24];
     size_t n=strlen(text);
     if (!n || n>=sizeof(value)/sizeof(value[0])) return 0;
@@ -623,10 +723,53 @@ static int ue4_set_cvar(uintptr_t slot, const char *name, const char *text) {
     typedef void (ABI *Set)(uintptr_t, const uint16_t *, uint32_t);
     uintptr_t get_flags=*(const uintptr_t *)(vtable+0x20), set=*(const uintptr_t *)(vtable+0x68);
     if (get_flags<lo || get_flags>=hi || set<lo || set>=hi) { printf("UE4: unexpected %s methods\n",name); return 0; }
-    uint32_t flags=((GetFlags)get_flags)(cvar)&0xff000000u;
+    uint32_t flags=forced_flags ? forced_flags : ((GetFlags)get_flags)(cvar)&0xff000000u;
     ((Set)set)(cvar,value,flags);
-    printf("UE4: %s %s (live)\n",name,text);
+    static unsigned forced_told;
+    if (!forced_flags || forced_told++<8) printf("UE4: %s %s (live)\n",name,text);
     return 1;
+}
+static int ue4_set_cvar(uintptr_t slot, const char *name, const char *text) {
+    return ue4_set_cvar_as(slot,name,text,0);
+}
+
+/* GOW3_UE4_FORCE_CVARS="name@slot=value;...": console variables of other UE4 games (Concrete
+ * Genie), set as from the console (the highest priority) every 5 s of pad reads from 2 s on, so a
+ * game or plugin that sets them by code does not win. slot: the image offset of the variable's
+ * IConsoleVariable* (its TAutoConsoleVariable's +8, where the registration stores it). */
+extern int gow3_ue4_dlss_upscaling(void); /* vk_ue4_dlss.cpp */
+/* GOW3_UE4_FORCE_CVARS="name@slot=value;...": set as from the console (above the game's own code
+ * settings) from the 120th pad read, again every 300 (the game may set them back) and at once when
+ * a value changes. "a|b": a while DLSS upscales (gow3_ue4_dlss_upscaling), else b (no DLSS on this
+ * system, or F9 switched to the game's upscale). */
+static void ue4_forced_cvars_poll(void) {
+    static unsigned reads;
+    static char applied[8][24];
+    const char *env=getenv("GOW3_UE4_FORCE_CVARS");
+    if (!env || !*env) return;
+    ++reads;
+    if (reads<120) return;
+    const int periodic=(reads-120)%300==0, dlss=gow3_ue4_dlss_upscaling();
+    char item[96];
+    unsigned index=0;
+    for (const char *s=env; *s && index<8; ++index) {
+        size_t n=strcspn(s,";");
+        if (n<sizeof(item)) {
+            memcpy(item,s,n); item[n]=0;
+            char *at=strchr(item,'@'), *eq=at ? strchr(at,'=') : NULL;
+            if (at && eq) {
+                *at=0; *eq=0;
+                char *value=eq+1, *bar=strchr(value,'|');
+                if (bar) { *bar=0; if (!dlss) value=bar+1; }
+                uintptr_t slot=(uintptr_t)strtoull(at+1,NULL,0);
+                if (slot && slot+8<=runtime_image_size() && (periodic || strncmp(applied[index],value,sizeof(applied[0])))) {
+                    ue4_set_cvar_as(slot,item,value,0x9000000u);
+                    snprintf(applied[index],sizeof(applied[0]),"%s",value);
+                }
+            }
+        }
+        s+=n; if (*s) ++s;
+    }
 }
 static int ue4_setres(const char *text) {
     const uintptr_t slot=ue4_setres_slot();
@@ -802,6 +945,7 @@ void runtime_ue4_request_setres(const char *text) {
 void runtime_ue4_setres_poll(void) {
     static int automatic_done;
     static unsigned reads;
+    ue4_forced_cvars_poll();
     if (reads<1200) ++reads;
     if (__atomic_exchange_n(&ue4_request_pending,0,__ATOMIC_ACQ_REL)) {
         char text[sizeof(ue4_requested)];

@@ -64,6 +64,12 @@ public:
     bool OnTaauDispatch(const u8* view, std::span<const VAddr> reads, VideoCore::ImageId output,
                         VAddr output_address, u32 output_width, u32 output_height,
                         const std::function<void()>& mark_written);
+    /// UE 4.17 (vk_ue4_view.h late_upscale): the draw that upscales the finished render-size
+    /// picture (`input`, sampled) into the display buffer `output`. True: DLSS upscaled `input`
+    /// with this frame's depth, motion vectors and jitter and copied the result into `output`, so
+    /// the draw must be skipped. `mark_written`: `output`'s render target bookkeeping.
+    bool OnUpscaleDraw(VideoCore::ImageId input, VideoCore::ImageId output,
+                       const std::function<void()>& mark_written);
     /// Enabled and switched on (F9): worth looking up the TAAU output image.
     static bool On();
 
@@ -84,6 +90,23 @@ private:
     VideoCore::TextureCache& texture_cache;
     Runtime& runtime;
     Ue4Motion& motion;
+
+    /// UE 4.17: TAA's colour input copied into its output (the scene stays jittered for DLSS).
+    bool PassThrough(const u8* view, VideoCore::ImageId output_id, VAddr output_address,
+                     const std::function<void()>& mark_written);
+    struct LateFrame {
+        bool valid = false;
+        u32 frame_number = 0;
+        std::array<float, 2> jitter{}; ///< NDC, TemporalAAJitter.xy
+        std::array<float, 2> view_size{};
+        float camera_jump = 0.0f;
+    };
+    LateFrame late;
+    u32 late_last_frame = 0; ///< frame number of the last DLSS upscale
+    bool late_was_on = false;
+    VideoCore::UniqueImage late_output; ///< RGBA8 UNORM, the display size
+    vk::UniqueImageView late_output_view;
+    u32 late_width = 0, late_height = 0;
 
     Target color;
     bool have_frame = false;

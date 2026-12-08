@@ -34,6 +34,7 @@
 #include "video_core/amdgpu/pm4_cmds.h"
 #include "video_core/renderdoc.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
+#include "video_core/renderer_vulkan/vk_frame_capture.h"
 
 namespace AmdGpu {
 
@@ -2219,6 +2220,9 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             rasterizer->ScopeMarker("asc[{}]:{}:DispatchDirect",
                                     fmt::make_format_args(vqid, cmd_address),
                                     [&] { rasterizer->DispatchDirect(); });
+            if (Vulkan::FrameCapture::Active()) {
+                Vulkan::FrameCapture::Note("async compute queue");
+            }
             break;
         }
         case PM4ItOpcode::DispatchIndirect: {
@@ -2238,6 +2242,9 @@ Liverpool::Task Liverpool::ProcessCompute(std::span<const u32> acb, u32 vqid) {
             rasterizer->ScopeMarker("asc[{}]:{}:DispatchIndirect",
                                     fmt::make_format_args(vqid, cmd_address),
                                     [&] { rasterizer->DispatchIndirect(ib_address, 0, size); });
+            if (Vulkan::FrameCapture::Active()) {
+                Vulkan::FrameCapture::Note("async compute queue");
+            }
             break;
         }
         case PM4ItOpcode::WriteData: {

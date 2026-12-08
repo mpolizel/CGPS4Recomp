@@ -213,6 +213,31 @@ bad:
     pthread_mutex_unlock(&lock);
     return ERR_PARAMETER;
 }
+/* The counterpart of save_set_param (Concrete Genie reads its saves' params back). */
+static ABI int32_t save_get_param(const MountPoint *point, uint32_t type, void *buffer, uint64_t size,
+                                  uint64_t *got) {
+    if (!initialized) return ERR_NOT_INITIALIZED;
+    if (!buffer) return ERR_PARAMETER;
+    pthread_mutex_lock(&lock);
+    int slot=slot_of(point);
+    if (slot<0) { pthread_mutex_unlock(&lock); return ERR_NOT_MOUNTED; }
+    Param p; memset(&p,0,sizeof(p)); read_param(slots[slot].meta,&p);
+    pthread_mutex_unlock(&lock);
+    const void *from; uint64_t n;
+    switch (type) {
+    case 0: from=&p; n=sizeof(p); break;
+    case 1: from=p.title; n=strlen(p.title)+1; break;
+    case 2: from=p.subtitle; n=strlen(p.subtitle)+1; break;
+    case 3: from=p.detail; n=strlen(p.detail)+1; break;
+    case 4: from=&p.user_param; n=4; break;
+    case 5: from=&p.mtime; n=8; break;
+    default: return ERR_PARAMETER;
+    }
+    if (n>size) n=size;
+    memcpy(buffer,from,n);
+    if (got) *got=n;
+    return 0;
+}
 static ABI int32_t save_icon(const MountPoint *point, const Icon *icon) {
     if (!initialized) return ERR_NOT_INITIALIZED;
     if (!icon || !icon->buffer) return ERR_PARAMETER;
@@ -335,7 +360,7 @@ static const RuntimeExport exports[]={
     {"sceSaveDataInitialize",save_initialize}, {"sceSaveDataInitialize2",save_initialize},
     {"sceSaveDataInitialize3",save_initialize}, {"sceSaveDataTerminate",save_terminate},
     {"sceSaveDataMount",save_mount}, {"sceSaveDataMount2",save_mount2}, {"sceSaveDataUmount",save_umount},
-    {"sceSaveDataSetParam",save_set_param}, {"sceSaveDataSaveIcon",save_icon}, {"sceSaveDataDelete",save_delete},
+    {"sceSaveDataSetParam",save_set_param}, {"sceSaveDataGetParam",save_get_param}, {"sceSaveDataSaveIcon",save_icon}, {"sceSaveDataDelete",save_delete},
     {"sceSaveDataDirNameSearch",save_search},
     {"sceSaveDataSetupSaveDataMemory",memory_setup}, {"sceSaveDataGetSaveDataMemory",memory_get},
     {"sceSaveDataSetSaveDataMemory",memory_set},
