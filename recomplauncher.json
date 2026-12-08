@@ -1,0 +1,177 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Concrete Genie (PS4) for PC",
+  "repo": "mpolizel/CGPS4Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Concrete Genie (CUSA11834): its fake-signed .pkg, or the folder it was dumped to",
+      "formats": [{ "type": "file", "extensions": ["pkg"] }, { "type": "folder" }],
+      "check": { "file": "eboot.bin", "ids": ["CUSA11834"] }
+    },
+    {
+      "id": "update",
+      "label": "The 01.07 update (.pkg or its folder)",
+      "help": "The port was made with update 01.07. Without it, the game plays as version 1.00.",
+      "role": "update",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["pkg"] }, { "type": "folder" }]
+    },
+    {
+      "id": "dlc",
+      "label": "The Pond Design Pack DLC (.pkg or its folder)",
+      "role": "dlc",
+      "optional": true,
+      "formats": [{ "type": "file", "extensions": ["pkg"] }, { "type": "folder" }]
+    },
+    {
+      "id": "dlss",
+      "label": "NVIDIA DLSS",
+      "role": "runtime",
+      "shared": "nvidia.dlss",
+      "optional": true,
+      "destination": "bin/nvngx_dlss.dll"
+    }
+  ],
+  "prepare": {
+    "program": ["python/python.exe"],
+    "args": [
+      "{install}/scripts/recomplauncher_setup.py",
+      "--data={data}",
+      "--game={input:game}",
+      "--update={input:update}",
+      "--dlc={input:dlc}"
+    ],
+    "label": "Unpacking your copy of the game",
+    "done": ["{data}/games/CUSA11834/eboot.bin"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["python/python.exe"],
+    "args": ["{install}/run.py"],
+    "env": {
+      "GOW3_DATA_DIR": "{data}",
+      "GOW3_GAME_DIR": "{data}/games/CUSA11834",
+      "GOW3_UPDATE_DIR": "{data}/games/CUSA11834-UPDATE",
+      "GOW3_ADDONS_DIR": "{data}/games/CUSA11834-DLC"
+    }
+  },
+  "saves": ["{data}/user/savedata"],
+  "config": [{ "format": "ini", "file": [{ "path": "{data}/cgps4.ini" }] }],
+  "settings": [
+    {
+      "id": "display_mode", "label": "Display mode", "group": "Video",
+      "help": "Window, borderless full screen (quick switching between programs) or exclusive full screen.",
+      "choices": [
+        { "label": "Window", "set": { "display_mode": "windowed" } },
+        { "label": "Borderless full screen", "set": { "display_mode": "borderless" } },
+        { "label": "Full screen", "set": { "display_mode": "fullscreen" } }
+      ],
+      "defaults": { "display_mode": "windowed" }
+    },
+    {
+      "id": "cg_output", "label": "Resolution", "group": "Video",
+      "help": "The size of the game's final image. Above your display's, it is scaled down on screen, with more sharpness.",
+      "choices": [
+        { "label": "1280 x 720 (720p)", "set": { "cg_output": "720p" } },
+        { "label": "1920 x 1080 (1080p)", "set": { "cg_output": "1080p" } },
+        { "label": "2560 x 1440 (1440p)", "set": { "cg_output": "1440p" } },
+        { "label": "3840 x 2160 (4K)", "set": { "cg_output": "4k" } }
+      ],
+      "defaults": { "cg_output": "1080p" }
+    },
+    {
+      "id": "cg_fps", "label": "Maximum frame rate", "group": "Video",
+      "help": "The PS4 runs this game at 30 FPS. The game's engine reaches about 60.",
+      "choices": [
+        { "label": "Automatic (from the display's refresh rate)", "set": { "cg_fps": "auto" } },
+        { "label": "30 FPS (as on the PS4)", "set": { "cg_fps": "30" } },
+        { "label": "40 FPS", "set": { "cg_fps": "40" } },
+        { "label": "50 FPS", "set": { "cg_fps": "50" } },
+        { "label": "60 FPS", "set": { "cg_fps": "60" } }
+      ],
+      "defaults": { "cg_fps": "auto" }
+    },
+    {
+      "id": "ue4_dlss", "label": "NVIDIA DLSS", "group": "Video",
+      "help": "Renders the game below the resolution and rebuilds the image with AI: sharper and faster. Needs an NVIDIA RTX card.",
+      "choices": [
+        { "label": "On", "set": { "ue4_dlss": "1" } },
+        { "label": "Off", "set": { "ue4_dlss": "0" } }
+      ],
+      "defaults": { "ue4_dlss": "1" }
+    },
+    {
+      "id": "cg_render_scale", "label": "DLSS quality", "group": "Video",
+      "help": "How much of the resolution the game renders before DLSS. DLAA: full resolution, anti-aliasing only.",
+      "choices": [
+        { "label": "DLAA (100%)", "set": { "cg_render_scale": "100" } },
+        { "label": "Quality (67%)", "set": { "cg_render_scale": "67" } },
+        { "label": "Balanced (58%)", "set": { "cg_render_scale": "58" } },
+        { "label": "Performance (50%)", "set": { "cg_render_scale": "50" } }
+      ],
+      "defaults": { "cg_render_scale": "67" },
+      "when": { "ue4_dlss": "1" }
+    },
+    {
+      "id": "vsync", "label": "Vertical sync (VSync)", "group": "Video",
+      "help": "Prevents tearing. With FreeSync/G-Sync displays it can stay on.",
+      "choices": [
+        { "label": "On", "set": { "vsync": "1" } },
+        { "label": "Off", "set": { "vsync": "0" } }
+      ],
+      "defaults": { "vsync": "1" }
+    },
+    {
+      "id": "show_fps", "label": "Show FPS", "group": "Video",
+      "help": "A frame counter in the corner of the screen.",
+      "choices": [
+        { "label": "On", "set": { "show_fps": "1" } },
+        { "label": "Off", "set": { "show_fps": "0" } }
+      ],
+      "defaults": { "show_fps": "0" }
+    },
+    {
+      "id": "audio", "label": "Game sound", "group": "Sound",
+      "help": "Off: the game runs silently.",
+      "choices": [
+        { "label": "On", "set": { "audio": "on" } },
+        { "label": "Off", "set": { "audio": "off" } }
+      ],
+      "defaults": { "audio": "on" }
+    },
+    {
+      "id": "audio_volume", "label": "Master volume", "group": "Sound",
+      "help": "The volume of all the game's sound, in percent.",
+      "slider": { "key": "audio_volume", "min": 0, "max": 100, "step": 10, "format": "%d" },
+      "defaults": { "audio_volume": "100" },
+      "when": { "audio": "on" }
+    },
+    {
+      "id": "pad_stick_gyro", "label": "Aim the painting with", "group": "Controller",
+      "help": "The game paints with the DualShock 4's motion sensor. Controllers without one (Xbox) use the right stick.",
+      "choices": [
+        { "label": "Right stick", "set": { "pad_stick_gyro": "1" } },
+        { "label": "The controller's motion sensor", "set": { "pad_stick_gyro": "0" } }
+      ],
+      "defaults": { "pad_stick_gyro": "1" }
+    },
+    {
+      "id": "game_update", "label": "Game version", "group": "Game",
+      "help": "With the update set up, the game can start in the updated or the original version.",
+      "choices": [
+        { "label": "Updated", "set": { "game_update": "1" } },
+        { "label": "Original (1.00)", "set": { "game_update": "0" } }
+      ],
+      "defaults": { "game_update": "1" }
+    }
+  ],
+  "folders": {
+    "game": [{ "path": "{data}/games" }]
+  },
+  "looks": { "graphics": "vulkan" },
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.3" } }
+  }
+}
