@@ -858,6 +858,15 @@ static int g_update_btn = 0;
 // The port's releases: github.com/mpolizel/CGPS4Recomp, unless launcher_ps4.ini names another
 // repository ([Updates] Repo=owner/name; Repo=none turns the check off).
 static const wchar_t kDefaultRepo[] = L"mpolizel/CGPS4Recomp";
+// Started by RecompLauncher (RECOMPLAUNCHER=1): it keeps the port up to date itself, so this
+// launcher neither looks for nor installs updates (its rule; a direct start still checks).
+static bool by_recomplauncher()
+{
+    wchar_t v[8];
+    DWORD n = GetEnvironmentVariableW(L"RECOMPLAUNCHER", v, 8);
+    return n == 1 && v[0] == L'1';
+}
+
 static std::wstring update_repo()
 {
     std::wstring r = trim(launcher_get(L"Repo", L"", L"Updates"));
@@ -946,7 +955,7 @@ static void notify(const std::wstring& tag)
 static void start_update_check(bool announce)
 {
     std::wstring repo = update_repo();
-    if (repo.empty()) return;
+    if (repo.empty() || by_recomplauncher()) return;
     {
         std::lock_guard<std::mutex> l(g_upd.m);
         if (g_upd.checking) return;
@@ -1021,7 +1030,7 @@ static void apply_update()
     Release r;
     {
         std::lock_guard<std::mutex> l(g_upd.m);
-        if (g_upd.newer.empty() || g_upd.applying) return;
+        if (g_upd.newer.empty() || g_upd.applying || by_recomplauncher()) return;
         r = g_upd.newer[0];
         g_upd.applying = true;
         g_upd.applied = false;
@@ -2105,7 +2114,9 @@ static void draw_update(float t)
     float x = 120, y = 190, w = 1040, h = 400;
     draw_panel(x, y, w, h);
     std::wstring body;
-    if (update_repo().empty())
+    if (by_recomplauncher())
+        body = T(L"This port was started by RecompLauncher, which keeps it up to date: its updates are installed there.");
+    else if (update_repo().empty())
         body = T(L"Automatic updates are not set up for this port yet.\n\nOnce the port has a GitHub repository, put it in launcher_ps4.ini:\n[Updates]\nRepo=user/repository");
     else if (checking) body = T(L"Looking for updates…");
     else if (!error.empty()) body = F(T(L"Could not look for updates: {0}"), error);

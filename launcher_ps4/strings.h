@@ -508,6 +508,12 @@ static const std::map<std::wstring, Translation> kStrings = {
     L"Le fichier téléchargé n'est pas la bibliothèque DLSS attendue (sa somme de contrôle ne correspond pas).",
     L"O arquivo baixado não é a biblioteca DLSS esperada (o checksum não confere)."}},
 {L"The file could not be saved.", {L"无法保存文件。", L"फ़ाइल सहेजी नहीं जा सकी।", L"No se pudo guardar el archivo.", L"Le fichier n'a pas pu être enregistré.", L"Não foi possível salvar o arquivo."}},
+{L"This port was started by RecompLauncher, which keeps it up to date: its updates are installed there.", {
+    L"本移植由 RecompLauncher 启动，它会让移植保持最新：更新在那里安装。",
+    L"यह पोर्ट RecompLauncher से शुरू हुआ है, जो इसे अपडेट रखता है: इसके अपडेट वहीं इंस्टॉल होते हैं।",
+    L"Este port se abrió desde RecompLauncher, que lo mantiene actualizado: sus actualizaciones se instalan allí.",
+    L"Ce portage a été lancé par RecompLauncher, qui le tient à jour : ses mises à jour s'installent là-bas.",
+    L"Este port foi aberto pelo RecompLauncher, que o mantém atualizado: as atualizações são instaladas por lá."}},
 {L"Buy me a coffee", {L"请我喝杯咖啡", L"मुझे एक कॉफ़ी पिलाएँ", L"Invítame a un café", L"Offrez-moi un café", L"Me pague um café"}},
 {L"Ⓐ / Enter  Open the page        Ⓑ / Esc  Back", {L"Ⓐ / Enter  打开页面        Ⓑ / Esc  返回",
     L"Ⓐ / Enter  पेज खोलें        Ⓑ / Esc  वापस", L"Ⓐ / Enter  Abrir la página        Ⓑ / Esc  Volver",
