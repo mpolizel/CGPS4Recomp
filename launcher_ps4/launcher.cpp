@@ -816,7 +816,7 @@ static std::wstring log_tail(const std::wstring& p, size_t lines)
 // Updating downloads the release's .zip, unpacks it over the port (the games, saves and
 // settings are kept) and starts the new launcher.
 
-static const wchar_t kVersion[] = L"0.1.0";
+static const wchar_t kVersion[] = L"0.0.1rc";
 
 struct Release { std::wstring tag, name, notes, zip; };
 struct Updates {
@@ -859,7 +859,9 @@ static long long version_value(const std::wstring& v)
         if (i < v.size() && v[i] == L'.') ++i; else break;
     }
     while (parts++ < 4) r *= 1000;
-    return r;
+    // A release candidate ("0.0.1rc") comes before the release of the same number ("0.0.1").
+    bool candidate = i < v.size() && (v[i] == L'r' || v[i] == L'R' || v[i] == L'-');
+    return r * 2 + (candidate ? 0 : 1);
 }
 
 static std::string http_get(const std::wstring& host, const std::wstring& path, std::wstring& err)
