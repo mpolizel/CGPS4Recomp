@@ -30,15 +30,18 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- A graphics card with Vulkan (NVIDIA, AMD or Intel); DLSS needs an NVIDIA RTX card.
-- Python 3 (for now: the launcher installs packages and starts the game through it).
+- A graphics card with Vulkan (NVIDIA, AMD or Intel). DLSS needs an NVIDIA RTX card and
+  NVIDIA's `nvngx_dlss.dll` in `bin` (not included; see `README-Windows.txt`).
 
 ## Playing
 
-1. Open **`Concrete Genie.exe`** and pick the menu language.
-2. **Install package (PKG)**: choose the game's .pkg, then (optionally) the update's. The launcher
+1. Download `CGPS4Recomp-<version>-windows.zip` from
+   [Releases](https://github.com/mpolizel/CGPS4Recomp/releases) and extract it anywhere (it
+   brings everything it needs, Python included).
+2. Open **`Concrete Genie.exe`** and pick the menu language.
+3. **Install package (PKG)**: choose the game's .pkg, then (optionally) the update's. The launcher
    recognises each package's type itself.
-3. **Start**.
+4. **Start**.
 
 The settings live in the game's config file (`cgps4.ini` by default; `launcher_ps4.ini` beside
 the launcher can point it, the games folder and the data folder elsewhere).
@@ -52,7 +55,10 @@ git clone --recursive https://github.com/mpolizel/CGPS4Recomp
 cd CGPS4Recomp
 bash build.sh               # the runtime: out/cgps4-runtime.exe
 sh launcher_ps4/build.sh    # the launcher: Concrete Genie.exe
+bash packaging/windows/package.sh   # the release zip in dist/ (needs a Windows Python 3)
 ```
+
+From source, the launcher uses the Python 3 in PATH.
 
 | Part | Where | What it does |
 |---|---|---|

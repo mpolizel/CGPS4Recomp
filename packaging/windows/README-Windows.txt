@@ -1,0 +1,42 @@
+Concrete Genie (PS4) for PC - CGPS4Recomp
+=========================================
+
+No game files are included. You need your own copy of Concrete Genie (PS4, CUSA11834) as .pkg
+files: the game, and optionally its 01.07 update and add-ons.
+
+You need
+- Windows 10 or 11, 64-bit.
+- A graphics card with Vulkan and a current driver.
+- About 30 GB free for the game and its update.
+Nothing else: Python and the other parts the port uses are inside this folder.
+
+Start
+1. Extract this folder anywhere, for example C:\Games\CGPS4Recomp (not inside the zip).
+2. Open "Concrete Genie.exe". If Windows shows "Windows protected your PC", click More info,
+   then Run anyway (the program is not signed).
+3. Pick the menu language.
+4. Install package (PKG): choose the game's .pkg, then the update's and the add-ons'. The
+   launcher checks each package first and tells you when it is not the one this port expects
+   (another game or region, a damaged or incomplete download, not enough space).
+5. Start.
+
+Where things are
+- Games: games\ in this folder. Saves: user\. Settings: cgps4.ini. Game log: launcher-game.log.
+- launcher_ps4.ini (created by the launcher) can point Games=, Data= and Config= elsewhere.
+- Updates: the launcher's Updates page installs new versions of the port; games, saves and
+  settings are kept.
+
+NVIDIA DLSS (RTX graphics cards)
+- NVIDIA's DLSS library is not included: copy nvngx_dlss.dll (from NVIDIA's DLSS SDK,
+  github.com/NVIDIA/DLSS, lib\Windows_x86_64\rel, or from another game) into the bin folder.
+  gow3_dlss.dll, the port's bridge to it, is already there.
+
+If something goes wrong
+- The game does not open: send launcher-game.log (in this folder) with your report
+  (github.com/mpolizel/CGPS4Recomp/issues).
+
+Online features (PSN) are not available.
+
+This project is not affiliated with Sony Interactive Entertainment or Pixelopus. Concrete Genie
+is a trademark of Sony Interactive Entertainment. License: GPL-2.0 (LICENSE); the Python
+runtime in python\ is under the PSF license (python\LICENSE.txt).

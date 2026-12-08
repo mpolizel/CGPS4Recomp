@@ -430,8 +430,11 @@ static std::wstring setting_value_label(const Setting& s)
 
 // ------------------------------------------------------------------ processes
 
+// The Python that ships in the package (python\ beside run.py), else one installed in PATH.
 static std::wstring find_python()
 {
+    std::wstring own = g_port + L"\\python\\python.exe";
+    if (!g_port.empty() && file_exists(own)) return own;
     wchar_t buf[MAX_PATH];
     for (const wchar_t* exe : {L"python.exe", L"py.exe"}) {
         if (SearchPathW(nullptr, exe, nullptr, MAX_PATH, buf, nullptr)) {
