@@ -23,10 +23,72 @@ import sys
 import time
 import zlib
 
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+try:
+    from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+except ImportError:  # Windows without the package: the system's CNG (bcrypt.dll) instead
+    Cipher = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pkg_keys  # noqa: E402
+
+
+
+class _Cng:
+    """AES through Windows CNG: CBC, and XTS over whole 0x1000-byte sectors."""
+    def __init__(self, algorithm, key, mode=None, block=None):
+        import ctypes
+        from ctypes import wintypes
+        self.ct, self.bc = ctypes, ctypes.WinDLL('bcrypt')
+        self.alg, self.key = wintypes.HANDLE(), wintypes.HANDLE()
+        self._check(self.bc.BCryptOpenAlgorithmProvider(ctypes.byref(self.alg), ctypes.c_wchar_p(algorithm), None, 0))
+        if mode:
+            name = ctypes.create_unicode_buffer(mode)
+            self._check(self.bc.BCryptSetProperty(self.alg, ctypes.c_wchar_p('ChainingMode'), name,
+                                                  ctypes.sizeof(name), 0))
+        raw = ctypes.create_string_buffer(key, len(key))
+        self._check(self.bc.BCryptGenerateSymmetricKey(self.alg, ctypes.byref(self.key), None, 0, raw, len(key), 0))
+        if block:
+            length = ctypes.c_ulong(block)
+            self._check(self.bc.BCryptSetProperty(self.key, ctypes.c_wchar_p('MessageBlockLength'),
+                                                  ctypes.byref(length), 4, 0))
+
+    @staticmethod
+    def _check(status):
+        if status:
+            raise OSError("bcrypt error %#x" % (status & 0xFFFFFFFF))
+
+    def decrypt(self, data, iv):
+        ct = self.ct
+        src, dst, done = ct.create_string_buffer(data, len(data)), ct.create_string_buffer(len(data)), ct.c_ulong()
+        ivb = ct.create_string_buffer(iv, len(iv))
+        self._check(self.bc.BCryptDecrypt(self.key, src, len(data), None, ivb, len(iv), dst, len(data),
+                                          ct.byref(done), 0))
+        return dst.raw[:done.value]
+
+
+def aes_cbc_decrypt(key, iv, data):
+    if Cipher:
+        dec = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
+        return dec.update(data) + dec.finalize()
+    return _Cng('AES', key, 'ChainingModeCBC').decrypt(data, iv)
+
+
+class XtsSectors:
+    """AES-XTS over 0x1000-byte sectors numbered from the PFS image start (key: data || tweak)."""
+    def __init__(self, key):
+        self.key = key
+        self.cng = None if Cipher else _Cng('XTS-AES', key, None, XTS_SECTOR)
+
+    def decrypt(self, data, first_sector):
+        if self.cng:
+            return self.cng.decrypt(data, struct.pack("<Q", first_sector))
+        out = bytearray(len(data))
+        for i in range(0, len(data), XTS_SECTOR):
+            d = Cipher(algorithms.AES(self.key),
+                       modes.XTS((first_sector + i // XTS_SECTOR).to_bytes(16, "little"))).decryptor()
+            out[i:i + XTS_SECTOR] = d.update(data[i:i + XTS_SECTOR])
+        return bytes(out)
+
 
 PKG_MAGIC = 0x7F434E54
 PFSC_MAGIC = b"PFSC"
@@ -111,13 +173,13 @@ class Pkg:
             raise ValueError("image key index %d: only fake PKGs (index 3) can be unpacked" % ((ik["flags2"] >> 12) & 0xF))
         self.entry_ivkey = lambda e: hashlib.sha256(e["raw"] + self.dk3).digest()
         ivkey = self.entry_ivkey(ik)
-        dec = Cipher(algorithms.AES(ivkey[16:32]), modes.CBC(ivkey[:16])).decryptor()
-        imgkey = dec.update(self.entry_data(ik)) + dec.finalize()
+        imgkey = aes_cbc_decrypt(ivkey[16:32], ivkey[:16], self.entry_data(ik))
         self.ekpfs = rsa_pkcs1_decrypt(imgkey, pkg_keys.FAKEKEYSET_N, pkg_keys.FAKEKEYSET_D)[:32]
         seed = self.read_raw(self.pfs_offset + 0x370, 16)
         d = hmac.new(self.ekpfs, struct.pack("<I", 1) + seed, hashlib.sha256).digest()
         self.tweak_key, self.data_key = d[:16], d[16:32]
         self.xts_key = self.data_key + self.tweak_key
+        self.xts = XtsSectors(self.xts_key)
 
     def decrypt_entry(self, e):
         data = self.entry_data(e)
@@ -125,20 +187,15 @@ class Pkg:
             return data
         ivkey = self.entry_ivkey(e)
         n = len(data) & ~15
-        dec = Cipher(algorithms.AES(ivkey[16:32]), modes.CBC(ivkey[:16])).decryptor()
-        return dec.update(data[:n]) + dec.finalize() + data[n:]
+        return aes_cbc_decrypt(ivkey[16:32], ivkey[:16], data[:n]) + data[n:]
 
     # Outer PFS image: AES-XTS with 0x1000-byte sectors numbered from the image start.
     def read_pfs(self, off, size):
         start = off & ~(XTS_SECTOR - 1)
         end = (off + size + XTS_SECTOR - 1) & ~(XTS_SECTOR - 1)
         enc = self.read_raw(self.pfs_offset + start, end - start)
-        out = bytearray(len(enc))
-        sector = start // XTS_SECTOR
-        for i in range(0, len(enc), XTS_SECTOR):
-            d = Cipher(algorithms.AES(self.xts_key), modes.XTS((sector + i // XTS_SECTOR).to_bytes(16, "little"))).decryptor()
-            out[i:i + XTS_SECTOR] = d.update(enc[i:i + XTS_SECTOR])
-        return bytes(out[off - start:off - start + size])
+        out = self.xts.decrypt(enc, start // XTS_SECTOR)
+        return out[off - start:off - start + size]
 
     def _open_pfsc(self):
         self.pfsc_offset = None

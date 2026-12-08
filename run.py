@@ -142,6 +142,15 @@ def main():
     ini_values = graphics_options.read_ini(env['GOW3_CONFIG'])
     for key, value in graphics_options.perf_environment(ini_values).items():
         env.setdefault(key, value)
+    # Sound and controller options (the PS4-style launcher's Settings): master volume in percent,
+    # sound off, and the right stick in place of the pad's motion sensor.
+    volume = ini_values.get('audio_volume', '').strip()
+    if volume.isdigit():
+        env.setdefault('GOW3_AUDIO_VOLUME', volume)
+    if ini_values.get('audio', '').strip().lower() == 'off':
+        env.setdefault('GOW3_AUDIO', 'none')
+    if ini_values.get('pad_stick_gyro', '').strip() in ('0', '1'):
+        env.setdefault('GOW3_PAD_STICK_GYRO', ini_values['pad_stick_gyro'].strip())
     # Presentation settings (launcher > Performance > Presentation); derived, so an in-game
     # restart takes the new values.
     trace = PORT / 'user' / 'logs' / 'flip-trace.csv'
@@ -225,14 +234,17 @@ def main():
         except ValueError:
             scale = 67
         cvars = []
-        if dlls and known:
+        # medievil.ini ue4_dlss=0 (launcher Settings > Video, or F9 saved): DLSS off from the start.
+        wanted = ini_values.get('ue4_dlss', '1').strip() != '0'
+        if dlls and known and wanted:
             env.setdefault('GOW3_UE4_DLSS', '1')
             if scale < 100:
                 # 100 whenever DLSS cannot run (no NVIDIA RTX) or F9 switched it off.
                 cvars.append(f"r.ScreenPercentage@{late_dlss['screen_percentage_slot']:#x}={scale}|100")
             print(f'DLSS: on, 3D scene at {scale}% of the output (F9: off, native resolution)', flush=True)
         else:
-            print('DLSS: off (' + ('DLSS DLLs not found' if not dlls else 'unknown game build') + ')', flush=True)
+            print('DLSS: off (' + ('DLSS DLLs not found' if not dlls else 'unknown game build' if not known
+                                   else 'ue4_dlss=0') + ')', flush=True)
         # Frame rate (medievil.ini cg_fps): the game caps itself at 30 FPS (t.MaxFPS 30 in its
         # DefaultGame.ini), which a 100 Hz display shows for 3, 3 and 4 refreshes in turn: judder.
         # auto: the engine runs free (t.MaxFPS 0, its own ceiling ~62) and the present thread
