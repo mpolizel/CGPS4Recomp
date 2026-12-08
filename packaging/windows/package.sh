@@ -44,12 +44,12 @@ ldd "$dest/bin/cgps4-runtime.exe" "$dest/bin/cgps4-gpu-check.exe" "$dest/Concret
 if ldd "$dest/Concrete Genie.exe" | grep -q '/clang64/bin/'; then
     echo 'Concrete Genie.exe loads CLANG64 DLLs; link it statically (launcher_ps4/build.sh)' >&2; exit 1
 fi
-# The DLSS bridge (ours, MIT) with NVIDIA's license. NVIDIA's nvngx_dlss.dll is not shipped:
-# the runtime finds it in bin\ when a player puts it there.
-if [[ -f out/gow3_dlss.dll ]]; then
-    cp out/gow3_dlss.dll "$dest/bin/"
-    [[ -f out/NVIDIA-DLSS-LICENSE.txt ]] && cp out/NVIDIA-DLSS-LICENSE.txt "$dest/bin/"
-fi
+# NVIDIA DLSS: the bridge (gpu/dlss_bridge, ours, MIT), NVIDIA's DLSS library (nvngx_dlss.dll,
+# redistributable under NVIDIA's DLSS SDK license) and that license. The package needs all three.
+for f in gow3_dlss.dll nvngx_dlss.dll NVIDIA-DLSS-LICENSE.txt; do
+    [[ -f out/$f ]] || { echo "out/$f is missing (packaging/windows/build_dlss.sh)" >&2; exit 1; }
+    cp "out/$f" "$dest/bin/"
+done
 
 # The private Python: the interpreter, its extension modules (no Tk, SQLite or SSL: the scripts
 # use none) and the standard library compiled into python<tag>.zip. python<tag>._pth makes it
@@ -91,7 +91,7 @@ cp run.py LICENSE README.md packaging/windows/README-Windows.txt "$dest/"
 find "$dest" -name __pycache__ -prune -exec rm -r {} +
 # No game files and nothing a player made (saves, shader caches, settings, logs) may ship.
 forbidden=$(find "$dest" \( -iname eboot.bin -o -iname sce_module -o -iname sce_sys -o -iname savedata \
-    -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' -o -iname 'nvngx_dlss*.dll' \
+    -o -iname user -o -iname cache -o -iname '*.log' -o -iname '*.ini' \
     -o -iname '*.spv' -o -iname '*.pkg' -o -iname '*.sprx' -o -iname '*.prx' -o -iname 'CUSA*' \) -print)
 if [[ -n $forbidden ]]; then
     echo "Package holds files that must not ship:" >&2

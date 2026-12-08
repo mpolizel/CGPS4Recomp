@@ -30,8 +30,8 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- A graphics card with Vulkan (NVIDIA, AMD or Intel). DLSS needs an NVIDIA RTX card and
-  NVIDIA's `nvngx_dlss.dll` in `bin` (not included; see `README-Windows.txt`).
+- A graphics card with Vulkan (NVIDIA, AMD or Intel). DLSS needs an NVIDIA RTX card
+  (NVIDIA's DLSS library comes in the release package, under NVIDIA's license).
 
 ## Playing
 

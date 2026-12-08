@@ -27,9 +27,8 @@ Where things are
   settings are kept.
 
 NVIDIA DLSS (RTX graphics cards)
-- NVIDIA's DLSS library is not included: copy nvngx_dlss.dll (from NVIDIA's DLSS SDK,
-  github.com/NVIDIA/DLSS, lib\Windows_x86_64\rel, or from another game) into the bin folder.
-  gow3_dlss.dll, the port's bridge to it, is already there.
+- Included and ready: turn it on in the launcher (Settings > Video). NVIDIA's DLSS library is used
+  under NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt).
 
 If something goes wrong
 - The game does not open: send launcher-game.log (in this folder) with your report
