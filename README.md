@@ -37,6 +37,10 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 - **Painting without a motion sensor**: the game aims the brush with the DualShock 4's gyroscope;
   on other controllers the right stick stands in for it.
 - **Display modes**: window, borderless full screen or exclusive full screen; VSync; FPS counter.
+- **Achievements in RecompLauncher**: started from [RecompLauncher](https://recomplauncher.com),
+  the game's trophy unlocks are passed on to
+  [Recomp Achievements](https://github.com/elripalda/RecompAchievements). Without the launcher
+  nothing changes.
 - **Not yet**: the PlayStation VR modes (VR Experience and Free Paint).
 
 ## Requirements
@@ -92,7 +96,8 @@ From source, the launcher uses the Python 3 in PATH.
 - **shadPS4 team**: the video core, and the PKG format and fake-PKG keysets used by
   `scripts/pkg_extract.py` and the NID name list (`tools/aerolib.inl`).
 - Also used: LibAtrac9, FFmpeg, SDL3, Dear ImGui, sirit, magic_enum, miniz, xbyak, Vulkan Memory
-  Allocator, FSR-Vulkan, NVIDIA DLSS, MSYS2 and LLVM.
+  Allocator, FSR-Vulkan, NVIDIA DLSS, Recomp Achievements (with rcheevos and cJSON), MSYS2 and
+  LLVM.
 
 ## License
 
