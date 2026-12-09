@@ -51,6 +51,11 @@ for f in gow3_dlss.dll NVIDIA-DLSS-LICENSE.txt; do
     [[ -f out/$f ]] || { echo "out/$f is missing (packaging/windows/build_dlss.sh)" >&2; exit 1; }
     cp "out/$f" "$dest/bin/"
 done
+# Recomp Achievements (linked into cgps4-runtime.exe) and the two libraries it includes.
+ach=third_party/RecompAchievements
+cp "$ach/LICENSE" "$dest/bin/RecompAchievements-LICENSE.txt"
+cp "$ach/sdk/third_party/rcheevos/LICENSE" "$dest/bin/rcheevos-LICENSE.txt"
+cp "$ach/sdk/third_party/cjson/LICENSE" "$dest/bin/cJSON-LICENSE.txt"
 
 # The private Python: the interpreter, its extension modules (no Tk, SQLite or SSL: the scripts
 # use none) and the standard library compiled into python<tag>.zip. python<tag>._pth makes it
