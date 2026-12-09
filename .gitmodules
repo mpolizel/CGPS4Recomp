@@ -16,3 +16,6 @@
 [submodule "gpu/third_party/xbyak"]
 	path = gpu/third_party/xbyak
 	url = https://github.com/herumi/xbyak.git
+[submodule "third_party/RecompAchievements"]
+	path = third_party/RecompAchievements
+	url = https://github.com/elripalda/RecompAchievements.git

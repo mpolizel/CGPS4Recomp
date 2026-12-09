@@ -250,6 +250,18 @@ if (GOW3GPU_KIND STREQUAL "STATIC")
     add_library(atrac9 STATIC ${GOW3_ATRAC9})
     target_compile_options(atrac9 PRIVATE -w)
     set_target_properties(atrac9 PROPERTIES C_STANDARD 99 INTERPROCEDURAL_OPTIMIZATION OFF)
+    # Recomp Achievements: trophies passed on to RecompLauncher (src/runtime_achievements.c). Its
+    # memory-rule engine (rcheevos) comes along; the RetroAchievements part is left out.
+    set(RL_ACH ../third_party/RecompAchievements/sdk)
+    file(GLOB RL_ACH_RCHEEVOS CONFIGURE_DEPENDS ${RL_ACH}/third_party/rcheevos/src/runtime/*.c
+        ${RL_ACH}/third_party/rcheevos/src/util/*.c)
+    add_library(rl_achievements STATIC ${RL_ACH}/src/rl_achievements.c ${RL_ACH}/src/rl_ra.c
+        ${RL_ACH}/src/rl_ra_http.c ${RL_ACH}/third_party/cjson/cJSON.c ${RL_ACH_RCHEEVOS})
+    target_include_directories(rl_achievements PUBLIC ${RL_ACH}/include
+        PRIVATE ${RL_ACH}/third_party/rcheevos/include ${RL_ACH}/third_party/rcheevos/src ${RL_ACH}/third_party/cjson)
+    target_compile_definitions(rl_achievements PRIVATE RC_DISABLE_LUA)
+    target_compile_options(rl_achievements PRIVATE -w)
+    set_target_properties(rl_achievements PROPERTIES C_STANDARD 99 INTERPROCEDURAL_OPTIMIZATION OFF)
 endif()
 if (WIN32)
     enable_language(RC)
@@ -258,7 +270,8 @@ if (WIN32)
     set_target_properties(cgps4-runtime PROPERTIES C_STANDARD 11 C_EXTENSIONS OFF)
     target_compile_options(cgps4-runtime PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall -Wextra -Werror -Wno-unknown-warning-option -Wno-unused-but-set-global>)
     target_include_directories(cgps4-runtime PRIVATE .. ../src)
-    target_link_libraries(cgps4-runtime PRIVATE gow3gpu atrac9 onecore bcrypt ws2_32 -pthread)
+    target_link_libraries(cgps4-runtime PRIVATE gow3gpu atrac9 rl_achievements onecore bcrypt ws2_32 -pthread)
+    target_compile_definitions(cgps4-runtime PRIVATE GOW3_ACHIEVEMENTS)
     # The PS4 range (64 GiB - 1 TiB) must stay free: no high-entropy ASLR for heaps and stacks.
     # The guest main thread runs on the process stack: 16 MiB, committed (no stack probes).
     target_link_options(cgps4-runtime PRIVATE -Wl,--disable-high-entropy-va "SHELL:-Xlinker --stack -Xlinker 16777216,16777216")
@@ -292,6 +305,8 @@ elseif (GOW3_STATIC_GPU)
         target_link_options(${name} PRIVATE -no-pie -rdynamic)
     endfunction()
     gow3_runtime_executable(cgps4-runtime ../src/probe.c ../src/vulkan_smoke.c)
+    target_link_libraries(cgps4-runtime PRIVATE rl_achievements)
+    target_compile_definitions(cgps4-runtime PRIVATE GOW3_ACHIEVEMENTS)
     gow3_runtime_executable(runtime-test ../tests/test_runtime.c)
     gow3_runtime_executable(sema-test ../tests/test_sema.c)
     set_target_properties(runtime-test sema-test PROPERTIES EXCLUDE_FROM_ALL ON)

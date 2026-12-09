@@ -18,6 +18,10 @@ void runtime_restart(void);
 #define ABI __attribute__((sysv_abi))
 typedef void (ABI *GuestCallback)(void);
 void runtime_start(uint64_t capabilities);
+/* Recomp Achievements (runtime_achievements.c): trophies passed on to RecompLauncher. */
+void runtime_achievements_start(void);
+void runtime_achievements_trophy(int32_t id);
+void runtime_achievements_save_loaded(void);
 uintptr_t runtime_resolve(const char *name, int is_data);
 void runtime_report(void);
 void runtime_finalize(void *dso);

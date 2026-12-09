@@ -168,6 +168,8 @@ static int32_t mount(int32_t user, const char *title, const DirName *dir, uint32
     pthread_mutex_unlock(&lock);
     printf("Runtime: save data '%s' mounted at %s (%s%s)\n",dir->data,result->point.data,
            exists ? "existing" : "created",(mode & MODE_RDONLY) ? ", read-only" : "");
+    /* An existing save opened read-only is the game loading it: unlocks right after count as Casual. */
+    if (exists && (mode & MODE_RDONLY)) runtime_achievements_save_loaded();
     return 0;
 }
 static ABI int32_t save_mount(const Mount1 *m, MountResult *result) {
