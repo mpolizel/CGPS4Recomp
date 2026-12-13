@@ -19,7 +19,7 @@
 #include <windows.h>
 /* 64-bit sizes and times; directories are never opened as CRT descriptors. */
 typedef struct _stat64 HostStat;
-#define host_stat(path,s) _stat64(path,s)
+static int host_stat(const char *path,HostStat *s);
 #define host_fstat(fd,s) _fstat64(fd,s)
 #define host_lseek _lseeki64
 #define O_DIRECTORY 0x40000000 /* gow3 marker, removed before _open */
@@ -54,6 +54,21 @@ static Mount mounts[MAX_MOUNTS];
 static size_t mount_count, opens, reads, writes, missing;
 static uint64_t bytes_read;
 static pthread_mutex_t lock=PTHREAD_MUTEX_INITIALIZER;
+
+#ifdef _WIN32
+/* The size and dates of a file a symbolic link names: by path, some Windows versions describe the
+ * link itself (size 0); an open file is always the one it names (issue #3, "pak too short"). */
+static int host_stat(const char *path,HostStat *s) {
+    int result=_stat64(path,s);
+    DWORD attributes=GetFileAttributesA(path);
+    if (attributes!=INVALID_FILE_ATTRIBUTES && (attributes&FILE_ATTRIBUTE_REPARSE_POINT) &&
+        !(attributes&FILE_ATTRIBUTE_DIRECTORY)) {
+        int fd=_open(path,O_RDONLY|O_BINARY);
+        if (fd>=0) { result=_fstat64(fd,s); _close(fd); }
+    }
+    return result;
+}
+#endif
 
 int runtime_file_mount(const char *guest,const char *host) {
     pthread_mutex_lock(&lock);

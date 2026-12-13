@@ -110,11 +110,11 @@ def update_view(game, out, update):
     built again only when the game or the update changes (a running game reads from it, so it is
     never removed while still current)."""
     game, update, out = Path(game).resolve(strict=True), Path(update).resolve(strict=True), Path(out).resolve()
-    stamp = '\n'.join([str(game), str(update)] + [f'{relative.as_posix()} {source.stat().st_size} '
+    stamp = '\n'.join(['links 2', str(game), str(update)] + [f'{relative.as_posix()} {source.stat().st_size} '
                                                   f'{source.stat().st_mtime_ns}'
                                                   for relative, source in update_files(update)])
     out.mkdir(parents=True, exist_ok=True)
-    if os.name == 'nt' and not symlinks_work(out) and out.drive.casefold() != game.drive.casefold():
+    if os.name == 'nt' and out.drive.casefold() != game.drive.casefold():
         out = game.parent  # hard links only reach the game's volume (build_overlay)
     view, marker = out / 'game-update', out / 'game-update.source'
     if view.is_dir() and marker.is_file() and marker.read_text() == stamp:
@@ -152,39 +152,30 @@ def apply_preset(preset, available):
     return order, [n for n in disabled if n in available]
 
 
-# Windows without the symlink privilege (Developer Mode off): directories become junctions,
-# files hard links (copies across volumes). Those are not symlinks, so the overlay remembers
-# what it linked and where to.
+# Windows: directories become junctions, files hard links (symbolic links across volumes, where
+# Developer Mode allows them, else copies). Those are not symlinks, so the overlay remembers what
+# it linked and where to. File symlinks come last: some Windows versions report a link's own size
+# (0), and the game then stops with "Corrupted pak file ... (too short)" (issue #3).
 LINKED = {}
 
 
 def make_link(link, target):
-    try:
+    if os.name != 'nt':
         link.symlink_to(target, target_is_directory=target.is_dir())
         return
-    except OSError:
-        if os.name != 'nt':
-            raise
     if target.is_dir():
         import _winapi
         _winapi.CreateJunction(str(target), str(link))
     else:
         try:
-            os.link(target, link)
+            os.link(target.resolve(), link)
         except OSError:
-            shutil.copy2(target, link)
+            try:
+                link.symlink_to(target)
+                return
+            except OSError:
+                shutil.copy2(target, link)
     LINKED[str(link)] = target
-
-
-def symlinks_work(directory):
-    probe = Path(tempfile.mkdtemp(prefix='link-test-', dir=directory))
-    try:
-        (probe / 'link').symlink_to(probe, target_is_directory=True)
-        return True
-    except OSError:
-        return False
-    finally:
-        shutil.rmtree(probe, ignore_errors=True)
 
 
 def is_link(path):
@@ -237,7 +228,7 @@ def build_overlay(game, out, mods, files=mod_files, prefix='mod-game-'):
         return game
     out = Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    if os.name == 'nt' and not symlinks_work(out) and out.drive.casefold() != game.drive.casefold():
+    if os.name == 'nt' and out.drive.casefold() != game.drive.casefold():
         # Hard links only reach files on the same volume: the overlay goes beside the game.
         out = game.parent
     overlay = Path(tempfile.mkdtemp(prefix=prefix, dir=out))
