@@ -175,6 +175,12 @@ public:
         return profile;
     }
 
+    /// gow3 (GPU command thread): a render that happens only once starts here (a sky light or
+    /// reflection capture): until a few flips later no draw is skipped while its pipeline
+    /// compiles in the background, the pipelines are built on the spot.
+    void BeginOneTimeRender();
+    void OnFlip();
+
 private:
     bool QueueShader(Program& program, Shader::HwStage stage, Shader::SwStage l_stage,
                      const Shader::ShaderParams& params, Shader::RuntimeInfo runtime_info,
@@ -192,6 +198,7 @@ private:
     void PumpWarmUp();
     void StopWarmUp();
     bool AsyncCompilation() const;
+    void CountPendingDraw();
     bool RefreshGraphicsKey(PipelineSelection& sel);
     bool RefreshGraphicsStages(PipelineSelection& sel);
     bool RefreshComputeKey();
@@ -242,6 +249,8 @@ private:
     tsl::robin_map<GraphicsPipelineKey, std::unique_ptr<GraphicsPipeline>> graphics_pipelines;
     PipelineSelection sel{}; ///< GPU thread selection state
     ComputePipelineKey compute_key{};
+    u32 one_time_flips = 0;   ///< flips left in the one-time render window (BeginOneTimeRender)
+    u32 one_time_skipped = 0; ///< draws skipped inside it (reported when it ends)
     u32 num_new_pipelines{}; // new pipelines added to the cache since the game start
 
     // Only if Config::collectShadersForDebug()

@@ -1574,6 +1574,7 @@ void Rasterizer::DispatchDirect() {
             auto* f = reinterpret_cast<float*>(sharp.base_address);
             if (f[0] == 0.0f && f[1] == 10000.0f && f[2] == 0.0f && f[3] == 0.0f) {
                 f[1] = 0.0f;
+                pipeline_cache.BeginOneTimeRender();
                 static bool told = false;
                 if (!told) {
                     told = true;

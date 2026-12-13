@@ -69,6 +69,29 @@
             <Line Type="bytes" Address="0x03003ed9" Value="488d65d85b415c415d415e415f5dc3"/>
         </PatchList>
     </Metadata>
+    <!-- UE4's FScene::AllocateReflectionCaptures (0x1a47200), game thread: when streaming brings
+         more reflection captures it grows the cubemap array, by a GPU copy of the old one if its
+         cubemap size (scene+0x1108) is unchanged. Only the render thread writes that size; a
+         game thread ahead of it reads 0, takes the "size changed" way and recaptures every
+         reflection from the scene in the middle of the load (the captured data that came with
+         the level is already freed). Whole levels then get wrong reflections: the title's
+         lighthouse blown white. The test is now the game thread's own count of allocated
+         cubemaps (scene+0x11c0): not zero = the array exists or is on its way, and the copy is
+         queued behind it. The size never changes while the game runs.
+         was: mov ecx, ebx; xor cl, 1; jne 1a47673; cmp eax, [r12+0x1108]; jne 1a47673
+         now: test bl, bl; je 1a47673; cmp dword [r12+0x11c0], 0; je 1a47673; nop -->
+    <Metadata Title="Concrete Genie"
+              Name="Keep loaded reflections"
+              Note="Fixes the blown-out lighting seen on some loads: the game re-rendered every reflection capture during the load when its render thread was late."
+              Author="CGPS4Recomp"
+              PatchVer="1.0"
+              AppVer="01.00"
+              AppElf="eboot.bin"
+              isEnabled="true">
+        <PatchList>
+            <Line Type="bytes" Address="0x01e475e4" Value="84db0f84870000004183bc24c011000000747c6690"/>
+        </PatchList>
+    </Metadata>
     <!-- 01.07 (the update, eboot.bin sha256 06f143de47f23a3ba0506e642148e2a553465bcf1e604d986ba246e5fb133e51):
          the same code, found by the surrounding bytes (the same instructions at every site; the
          memory manager moved by 0x2b5d0, the index writer by 0x2b180, the flag and guard to
@@ -103,6 +126,19 @@
         <PatchList>
             <Line Type="bytes" Address="0x0302ee35" Value="50505690"/>
             <Line Type="bytes" Address="0x0302f059" Value="488d65d85b415c415d415e415f5dc3"/>
+        </PatchList>
+    </Metadata>
+    <!-- The same code, 0x2b5d0 further (found by the surrounding bytes). -->
+    <Metadata Title="Concrete Genie"
+              Name="Keep loaded reflections"
+              Note="Fixes the blown-out lighting seen on some loads: the game re-rendered every reflection capture during the load when its render thread was late."
+              Author="CGPS4Recomp"
+              PatchVer="1.0"
+              AppVer="01.07"
+              AppElf="eboot.bin"
+              isEnabled="true">
+        <PatchList>
+            <Line Type="bytes" Address="0x01e72bb4" Value="84db0f84870000004183bc24c011000000747c6690"/>
         </PatchList>
     </Metadata>
 </Patch>

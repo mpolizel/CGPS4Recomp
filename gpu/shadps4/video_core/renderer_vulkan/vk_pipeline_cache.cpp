@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstdio>
+#include <utility>
 #include <cstring>
 #include <mutex>
 #include <ranges>
@@ -647,8 +648,36 @@ void PipelineCache::FinishCompilations() {
     }
 }
 
+// gow3: GOW3_ONE_TIME_SYNC=0 keeps the background compilation inside the window (A/B tests; the
+// draws lost are counted and printed either way).
+static bool OneTimeSync() {
+    static const bool on = [] {
+        const char* env = std::getenv("GOW3_ONE_TIME_SYNC");
+        return !env || env[0] != '0';
+    }();
+    return on;
+}
+
 bool PipelineCache::AsyncCompilation() const {
-    return compiler && Gow3Settings::Get().async_shaders.load(std::memory_order_relaxed);
+    return compiler && !(one_time_flips && OneTimeSync()) &&
+           Gow3Settings::Get().async_shaders.load(std::memory_order_relaxed);
+}
+
+void PipelineCache::BeginOneTimeRender() {
+    one_time_flips = 8;
+}
+
+void PipelineCache::OnFlip() {
+    if (one_time_flips && --one_time_flips == 0 && one_time_skipped) {
+        std::printf("gow3: %u one-time draws lost while their pipelines compiled\n",
+                    std::exchange(one_time_skipped, 0));
+        std::fflush(stdout);
+    }
+}
+
+void PipelineCache::CountPendingDraw() {
+    ++g_gow3_pending_draws;
+    one_time_skipped += one_time_flips != 0;
 }
 
 // gow3: programs whose draws run once (at level load) into targets nothing redraws. A draw
@@ -741,7 +770,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     sel.draw_indirect_params = params;
     if (!RefreshGraphicsKey(sel)) {
         if (sel.compilation_pending) {
-            ++g_gow3_pending_draws;
+            CountPendingDraw();
         }
         return nullptr;
     }
@@ -783,7 +812,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
                 pending_graphics.emplace(sel.graphics_key, std::move(build));
             }
         }
-        ++g_gow3_pending_draws;
+        CountPendingDraw();
         return nullptr;
     }
     const auto [it, is_new] = graphics_pipelines.try_emplace(sel.graphics_key);

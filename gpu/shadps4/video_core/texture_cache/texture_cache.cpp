@@ -46,6 +46,16 @@ bool IsTinyTarget(const ImageInfo& info) {
            u64{info.size.width} * info.size.height * info.size.depth * info.resources.layers <= 64;
 }
 
+// gow3: UE4's sky light ambient coefficients: a tiled 9x1 RGBA16F target the CPU reads back once
+// per sky light update. Always copied back, and the CPU waits for every copy (not only the first
+// at an address: the next level's sky light reuses it). Without the copy the ambient light is
+// whatever the memory held, usually 0: everything out of direct light is black (Concrete Genie).
+bool IsSkyLightCoefficients(const ImageInfo& info) {
+    return info.size == Extent3D{9, 1, 1} && info.resources.layers == 1 &&
+           info.resources.levels == 1 && info.props.is_tiled && info.guest_address != 0 &&
+           info.pixel_format == vk::Format::eR16G16B16A16Sfloat;
+}
+
 float HalfToFloat(u16 h) {
     const u32 sign = (h >> 15) & 1, exponent = (h >> 10) & 31, mantissa = h & 1023;
     float value;
@@ -522,7 +532,8 @@ void TextureCache::ProcessDownloadImages() {
                     // gow3: a first copy (nothing published at this range yet) in stale mode:
                     // logged, and with GOW3_READBACK_FIRST_WAIT its pages watch CPU reads too.
                     const bool first = stale_readbacks &&
-                                       !readback_published.contains(copy->guest_address);
+                                       (!readback_published.contains(copy->guest_address) ||
+                                        IsSkyLightCoefficients(image.info));
                     const bool reads = first && readback_first_wait;
                     if (reads) {
                         tracker.UpdatePageWatchers<true, true>(copy->guest_address, copy->size);
@@ -621,7 +632,8 @@ std::optional<TextureCache::PendingDownload> TextureCache::RecordImageDownload(I
     if (False(image.flags & ImageFlagBits::GpuModified)) {
         return std::nullopt;
     }
-    if (image.info.props.is_tiled && tiny_target_readback && IsTinyTarget(image.info)) {
+    if (image.info.props.is_tiled && ((tiny_target_readback && IsTinyTarget(image.info)) ||
+                                      IsSkyLightCoefficients(image.info))) {
         // gow3: in the guest's tiled layout (the tiling shader writes the whole guest range,
         // every mip), so a CPU read of the target finds each texel where the game looks for it.
         boost::container::small_vector<vk::BufferImageCopy, 16> copies;
@@ -1647,6 +1659,58 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
     return new_image_id;
 }
 
+// gow3: a guest can render a mip before anything used the whole image: that target is an image of
+// its own, and ResolveOverlap only merges it into an image that exists already. Without this the
+// whole image starts from guest memory, where the rendered mip never was. UE4's sky light filters
+// its irradiance that way (mip 1 of the second scratch cubemap comes first): the average came out
+// as 0 and everything out of direct light was black (Concrete Genie).
+// GOW3_MERGE_RENDERED_MIPS=0: off.
+void TextureCache::MergeRenderedMips(ImageId image_id) {
+    static const bool enabled = [] {
+        const char* env = std::getenv("GOW3_MERGE_RENDERED_MIPS");
+        return !(env && env[0] == '0');
+    }();
+    const ImageInfo info = slot_images[image_id].info;
+    if (!enabled || info.resources.levels <= 1) {
+        return;
+    }
+    struct RenderedMip {
+        ImageId id;
+        u32 mip, slice;
+    };
+    boost::container::small_vector<RenderedMip, 8> rendered;
+    ForEachImageInRegion(info.guest_address, info.guest_size, [&](ImageId id, Image& image) {
+        // Only contents the GPU made and nothing wrote over since.
+        if (id == image_id || False(image.flags & ImageFlagBits::GpuModified) ||
+            True(image.flags & ImageFlagBits::Dirty)) {
+            return;
+        }
+        const s32 mip = image.info.MipOf(info);
+        const s32 slice = mip >= 0 ? image.info.SliceOf(info, mip) : -1;
+        if (slice >= 0) {
+            rendered.push_back({id, u32(mip), u32(slice)});
+        }
+    });
+    if (rendered.empty()) {
+        return;
+    }
+    RefreshImage(slot_images[image_id]); // the other mips, before the copies
+    for (const auto& [id, mip, slice] : rendered) {
+        Image& source = slot_images[id];
+        Image& image = slot_images[image_id];
+        runtime.CopyMip(&source, &image, mip, slice);
+        image.flags |= ImageFlagBits::GpuModified;
+        if (Watched(image.info)) {
+            WatchNote(image, "rendered mip merged in", std::format(" (mip {} slice {})", mip, slice));
+        }
+        if (source.binding.is_bound || source.binding.is_target) {
+            source.binding.needs_rebind = 1u;
+        }
+        FreeImage(id);
+    }
+    TrackImage(image_id);
+}
+
 ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
     const auto& info = desc.info;
     ASSERT(info.guest_address != 0);
@@ -1837,6 +1901,7 @@ ImageId TextureCache::FindImage(ImageDesc& desc, bool exact_fmt) {
                 CACHE_STAT(gpu_freed_reused_bytes, info.guest_size);
             }
         }
+        MergeRenderedMips(image_id);
     }
 
     Image& image = slot_images[image_id];
@@ -1959,7 +2024,8 @@ ImageView& TextureCache::FindTexture(ImageId image_id, const ImageDesc& desc, Vi
                                                           range.extent.layers));
         }
         if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8 ||
-                                       (tiny_target_readback && IsTinyTarget(image.info))) &&
+                                       (tiny_target_readback && IsTinyTarget(image.info)) ||
+                                   IsSkyLightCoefficients(image.info)) &&
             image.info.guest_address != 0) {
             std::unique_lock lk{download_images_mutex};
             download_images.emplace(image_id);
@@ -2000,7 +2066,8 @@ ImageView& TextureCache::FindRenderTarget(ImageId image_id, const ImageDesc& des
     Image& image = slot_images[image_id];
     image.flags |= ImageFlagBits::GpuModified;
     if (readback_linear_images && (!image.info.props.is_tiled || image.info.size.width <= 8 ||
-                                   (tiny_target_readback && IsTinyTarget(image.info)))) {
+                                   (tiny_target_readback && IsTinyTarget(image.info)) ||
+                                   IsSkyLightCoefficients(image.info))) {
         std::unique_lock lk{download_images_mutex};
         download_images.emplace(image_id);
     } else if (SkippedTargetLog()) {

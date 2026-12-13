@@ -260,6 +260,9 @@ public:
     /// Creates a new image with provided image info and copies subresources from image_id
     [[nodiscard]] ImageId ExpandImage(const ImageInfo& info, ImageId image_id);
 
+    /// gow3: copies mips the guest rendered as images of their own into the new image they are part of.
+    void MergeRenderedMips(ImageId image_id);
+
     /// Reuploads image contents.
     /// `caller` names the first use in the GOW3_TEXCACHE_STATS refresh list.
     void RefreshImage(Image& image,
