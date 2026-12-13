@@ -152,10 +152,19 @@
       "id": "pad_stick_gyro", "label": "Aim the painting with", "group": "Controller",
       "help": "The game paints with the DualShock 4's motion sensor. Controllers without one (Xbox) use the right stick.",
       "choices": [
+        { "label": "Automatic", "set": { "pad_stick_gyro": "auto" } },
         { "label": "Right stick", "set": { "pad_stick_gyro": "1" } },
-        { "label": "The controller's motion sensor", "set": { "pad_stick_gyro": "0" } }
+        { "label": "The controller's motion sensor", "set": { "pad_stick_gyro": "0" } },
+        { "label": "Mouse", "set": { "pad_stick_gyro": "mouse" } }
       ],
-      "defaults": { "pad_stick_gyro": "1" }
+      "defaults": { "pad_stick_gyro": "auto" }
+    },
+    {
+      "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controller",
+      "help": "The left mouse button is R2 and the right one L2. In the game, Painting Controls must be Motion Control.",
+      "slider": { "key": "mouse_sensitivity", "min": 20, "max": 300, "step": 10, "format": "%d" },
+      "defaults": { "mouse_sensitivity": "100" },
+      "when": { "pad_stick_gyro": "mouse" }
     },
     {
       "id": "game_update", "label": "Game version", "group": "Game",

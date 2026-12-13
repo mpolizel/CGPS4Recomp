@@ -143,14 +143,16 @@ def main():
     for key, value in graphics_options.perf_environment(ini_values).items():
         env.setdefault(key, value)
     # Sound and controller options (the PS4-style launcher's Settings): master volume in percent,
-    # sound off, and the right stick in place of the pad's motion sensor.
+    # sound off, and what aims the painting (the pad's motion sensor, the right stick, the mouse or auto).
     volume = ini_values.get('audio_volume', '').strip()
     if volume.isdigit():
         env.setdefault('GOW3_AUDIO_VOLUME', volume)
     if ini_values.get('audio', '').strip().lower() == 'off':
         env.setdefault('GOW3_AUDIO', 'none')
-    if ini_values.get('pad_stick_gyro', '').strip() in ('0', '1'):
+    if ini_values.get('pad_stick_gyro', '').strip() in ('0', '1', 'auto', 'mouse'):
         env.setdefault('GOW3_PAD_STICK_GYRO', ini_values['pad_stick_gyro'].strip())
+    if ini_values.get('mouse_sensitivity', '').strip().isdigit():
+        env.setdefault('GOW3_MOUSE_SENSITIVITY', ini_values['mouse_sensitivity'].strip())
     # Presentation settings (launcher > Performance > Presentation); derived, so an in-game
     # restart takes the new values.
     trace = PORT / 'user' / 'logs' / 'flip-trace.csv'

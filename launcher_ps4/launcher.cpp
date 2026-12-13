@@ -408,9 +408,15 @@ static void build_settings()
     g_sections.push_back(audio);
 
     Section pad{0xE7FC, T(L"Controller"), T(L"Motion sensor"), {}};
-    pad.items.push_back({L"pad_stick_gyro", T(L"Aim the painting with"), L"1",
+    pad.items.push_back({L"pad_stick_gyro", T(L"Aim the painting with"), L"auto",
         T(L"The game paints with the DualShock 4's motion sensor. Controllers without one (Xbox) use the right stick."),
-        {{L"1", T(L"Right stick")}, {L"0", T(L"The controller's motion sensor")}}, nullptr});
+        {{L"auto", T(L"Automatic")}, {L"1", T(L"Right stick")}, {L"0", T(L"The controller's motion sensor")},
+         {L"mouse", T(L"Mouse")}}, nullptr});
+    std::vector<Choice> speeds;
+    for (int v = 20; v <= 300; v += v < 200 ? 20 : 50) speeds.push_back({std::to_wstring(v), std::to_wstring(v) + L"%"});
+    pad.items.push_back({L"mouse_sensitivity", T(L"Mouse sensitivity"), L"100",
+        T(L"The left mouse button is R2 and the right one L2. In the game, Painting Controls must be Motion Control."), speeds,
+        [] { return cfg(L"pad_stick_gyro", L"auto") != L"mouse" ? T(L"The mouse does not aim the painting.") : std::wstring(); }});
     g_sections.push_back(pad);
 
     Section game{0xE7B8, T(L"Game"), T(L"Version and update"), {}};
@@ -837,7 +843,7 @@ static std::wstring log_tail(const std::wstring& p, size_t lines)
 // Updating downloads the release's .zip, unpacks it over the port (the games, saves and
 // settings are kept) and starts the new launcher.
 
-static const wchar_t kVersion[] = L"0.0.4rc";
+static const wchar_t kVersion[] = L"0.0.5rc";
 
 struct Release { std::wstring tag, name, notes, zip; };
 struct Updates {

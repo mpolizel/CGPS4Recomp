@@ -248,6 +248,18 @@ void WindowSDL::UpdateCursor() {
         cursor_hidden = hide;
         hide ? SDL_HideCursor() : SDL_ShowCursor();
     }
+    // The mouse aims the painting (runtime_pad.c): held in the window while the game is played, so
+    // it neither stops at the screen's edge nor clicks another window; free in the menus.
+    static const bool mouse_aims = [] {
+        const char* env = std::getenv("GOW3_PAD_STICK_GYRO");
+        return env && !std::strcmp(env, "mouse");
+    }();
+    if (mouse_aims) {
+        const bool hold = focused && !Gow3Overlay::CapturesInput();
+        if (hold != SDL_GetWindowRelativeMouseMode(window)) {
+            SDL_SetWindowRelativeMouseMode(window, hold);
+        }
+    }
 }
 
 } // namespace Frontend

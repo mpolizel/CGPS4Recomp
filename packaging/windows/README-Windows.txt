@@ -31,6 +31,13 @@ NVIDIA DLSS (RTX graphics cards)
   repository (github.com/NVIDIA/DLSS) the first time it opens; it is NVIDIA's software, used under
   NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt). Later: Settings > Video > NVIDIA DLSS.
 
+Painting with a motion sensor or the mouse
+- Settings > Controller > Aim the painting with: Automatic uses the controller's motion sensor when
+  it has one (DualShock 4, DualSense...), else the right stick. Mouse: the left button is R2
+  (paints), the right one L2. In the game, Options > Game > Painting Controls must be Motion Control.
+- Steam Input and DS4Windows can show the controller to the game as an Xbox one, without its
+  sensor: turn them off for this game.
+
 If something goes wrong
 - The game does not open: send launcher-game.log (in this folder) with your report
   (github.com/mpolizel/CGPS4Recomp/issues).

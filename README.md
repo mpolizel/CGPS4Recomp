@@ -34,8 +34,10 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 - **Frame rate**: 60 FPS by default (the PS4 runs the game at 30), or 30 / 40 / 50.
 - **Resolution**: 720p to 4K output; **NVIDIA DLSS** on RTX cards (Quality, Balanced,
   Performance or DLAA).
-- **Painting without a motion sensor**: the game aims the brush with the DualShock 4's gyroscope;
-  on other controllers the right stick stands in for it.
+- **Painting**: the game aims the brush with the DualShock 4's motion sensor. The port reads the
+  sensor of controllers that have one (DualShock 4, DualSense, Switch Pro...); on others the right
+  stick stands in for it, or the **mouse** (Settings > Controller). In the game, Options > Game >
+  Painting Controls must be Motion Control.
 - **Display modes**: window, borderless full screen or exclusive full screen; VSync; FPS counter.
 - **Achievements in RecompLauncher**: started from [RecompLauncher](https://recomplauncher.com),
   the game's trophy unlocks are passed on to

@@ -3,6 +3,7 @@
 
 #include "video_core/renderer_vulkan/vk_ue4_dlss.h"
 
+#include <chrono>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -202,6 +203,18 @@ bool Ue4Dlss::PassThrough(const u8* view, VideoCore::ImageId output_id, VAddr ou
     const u32 frame_number = Load<u32>(view, OffsetFrameNumber);
     if (late.valid && frame_number == late.frame_number) {
         return true; // the responsive pixels' draw: the copy is done
+    }
+    // GOW3_CAMERA_TRACE=1: the camera's direction every frame (ViewForward, UE 4.17), to fit the
+    // mouse camera to the game's stick response (runtime_pad.c).
+    static const bool camera_trace = [] {
+        const char* env = std::getenv("GOW3_CAMERA_TRACE");
+        return env && *env == '1';
+    }();
+    if (camera_trace) {
+        const float x = Load<float>(view, 800), y = Load<float>(view, 804), z = Load<float>(view, 808);
+        std::printf("Camera: %u %.3f yaw %.3f pitch %.3f\n", frame_number,
+                    std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(),
+                    std::atan2(y, x) * 57.29578f, std::asin(std::clamp(z, -1.0f, 1.0f)) * 57.29578f);
     }
     auto* color_image = color.id ? texture_cache.TryGetImage(color.id, color.uid) : nullptr;
     auto* output_image = output_id ? texture_cache.TryGetImage(output_id, 0) : nullptr;
