@@ -472,6 +472,11 @@ s32 PS4_SYSV_ABI sceVideoOutSetWindowModeMargins(s32 handle, s32 top, s32 bottom
     return ORBIS_OK;
 }
 
+// gow3 VR (runtime_vr.c through gow3gpu_vr_present).
+bool Gow3SubmitVrFlip(const u32* eyes, const float* layout) {
+    return driver && driver->SubmitVrFlip(eyes, layout);
+}
+
 void RegisterLib(Core::Loader::SymbolsResolver* sym) {
     driver = std::make_unique<VideoOutDriver>(EmulatorSettings.GetInternalScreenWidth(),
                                               EmulatorSettings.GetInternalScreenHeight());

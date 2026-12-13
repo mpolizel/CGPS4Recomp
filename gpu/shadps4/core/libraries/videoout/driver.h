@@ -95,6 +95,9 @@ public:
                               const BufferAttribute* attribute);
 
     bool SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop = false);
+    /// gow3 VR: presents the PSVR eye texture (a texture descriptor, 8 dwords) on the main port,
+    /// as a flip without a display buffer. layout: 16 floats, see Presenter::PrepareVrFrame.
+    bool SubmitVrFlip(const u32* eyes, const float* layout);
 
 private:
     struct Request {

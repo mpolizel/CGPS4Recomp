@@ -98,6 +98,9 @@ public:
     Frame* PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& attribute,
                         VAddr cpu_address);
 
+    /// gow3 VR: the PSVR eye texture (both eyes side by side) as the frame.
+    Frame* PrepareVrFrame(const AmdGpu::Image& eyes, const std::array<float, 16>& layout);
+
     Frame* PrepareBlankFrame(bool present_thread);
 
     void Present(Frame* frame, bool is_reusing_frame = false, bool is_game_frame = true);

@@ -103,6 +103,8 @@ uintptr_t runtime_audio3d_resolve(const char *name); /* runtime_audio3d.c */
 void runtime_audio_report(void);
 uintptr_t runtime_pad_resolve(const char *name);
 void runtime_pad_report(void);
+uint32_t runtime_pad_buttons(void);            /* runtime_pad.c: PC buttons as PS4 pad bits */
+int runtime_pad_mouse(float *x, float *y);      /* runtime_pad.c: mouse over the window, -1..1 */
 uintptr_t runtime_rtc_resolve(const char *name);
 const char *runtime_file_user_dir(void);
 void runtime_savedata_configure(const char *title);
@@ -118,6 +120,9 @@ const char *runtime_thread_name(void *handle);
 uint64_t runtime_memory_flexible_available(void);
 uintptr_t runtime_extra_resolve(const char *name);
 uintptr_t runtime_cg_resolve(const char *name); /* runtime_cg.c: Concrete Genie's extra libraries */
+uint64_t runtime_process_time_us(void);         /* runtime_kernel.c: sceKernelGetProcessTime */
+int runtime_vr_enabled(void);                   /* runtime_vr.c: PlayStation VR emulation (GOW3_VR) */
+uintptr_t runtime_vr_resolve(const char *name);
 void runtime_extra_report(void);
 unsigned char *runtime_image_base(void);
 uint64_t runtime_image_size(void);

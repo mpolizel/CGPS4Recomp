@@ -86,7 +86,9 @@ static const RuntimeExport exports[]={
 static const char *const offline_prefixes[]={"sceNpTus","sceNpMatching2","sceNpScore"};
 
 uintptr_t runtime_cg_resolve(const char *name) {
-    uintptr_t found=runtime_audio3d_resolve(name);
+    uintptr_t found=runtime_vr_resolve(name);   /* GOW3_VR=1 only */
+    if (found) return found;
+    found=runtime_audio3d_resolve(name);
     if (found) return found;
     found=RUNTIME_LOOKUP(exports,name);
     if (found) return found;

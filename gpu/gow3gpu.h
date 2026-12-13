@@ -40,6 +40,11 @@ int gow3gpu_choice_poll(void);
 void gow3gpu_choice_set_input(uint32_t (*buttons)(void));
 /* 1 while the in-game settings menu is open: the game's pad input is held neutral. */
 int gow3gpu_overlay_captures_input(void);
+/* VR (runtime_vr.c): shows the PSVR eye texture (a texture descriptor, 8 dwords; both eyes side
+ * by side; a wide and a near layer per eye) as the next frame. layout: per eye the wide layer's
+ * scale and centre (uv per tangent, uv), then the near layer's: 16 floats. 0 when there is no
+ * window or the flip queue is full. */
+int gow3gpu_vr_present(const uint32_t *eyes, const float *layout);
 /* Number of symbols registered by the vendored libraries (diagnostics). */
 unsigned gow3gpu_symbol_count(void);
 #ifdef __cplusplus

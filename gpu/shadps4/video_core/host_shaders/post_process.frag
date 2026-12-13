@@ -12,6 +12,9 @@ layout (push_constant) uniform settings {
     float gamma;
     bool hdr;
     bool srgb_input;
+    bool mask;          // gow3 VR: black texels show what is under them
+    vec2 uv_offset;     // gow3 VR: the part of the input drawn
+    vec2 uv_scale;
 } pp;
 
 const float cutoff = 0.0031308, a = 1.055, b = 0.055, d = 12.92;
@@ -34,7 +37,8 @@ vec3 degamma(vec3 rgb) {
 }
 
 void main() {
-    vec4 color_linear = texture(texSampler, uv);
+    vec4 color_linear = texture(texSampler, pp.uv_offset + uv * pp.uv_scale);
+    if (pp.mask && all(lessThan(color_linear.rgb, vec3(0.5 / 255.0)))) discard;
     if (pp.hdr) {
         color = color_linear;
     } else {

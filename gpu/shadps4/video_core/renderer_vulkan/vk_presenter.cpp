@@ -614,7 +614,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             runtime.FlushBarriers();
             SaveScreenshot(instance, draw_scheduler, cmdbuf, image.GetImage(),
                            vk::ImageLayout::eTransferSrcOptimal, image.info.size.width,
-                           image.info.size.height, image.info.pixel_format);
+                           image.info.size.height, view_info.format);
         }
         if (frame_dump) {
             runtime.Transit(&image, vk::ImageLayout::eTransferSrcOptimal,
@@ -703,6 +703,94 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
             }
         }
     }
+    return frame;
+}
+
+// gow3 VR: the eye texture the game hands to the PSVR reprojection, drawn in place of a display
+// buffer. Runs on the GPU command thread. The texture holds four quadrants: per eye (left, right
+// columns) a wide layer and a near layer, the near one covering the middle of the view at twice
+// the detail. layout gives, per eye, each layer's scale (uv per tangent of the view angle) and
+// centre (uv). The window shows each eye's wide layer over its half, the near layer on top of it
+// where it belongs.
+Frame* Presenter::PrepareVrFrame(const AmdGpu::Image& eyes,
+                                 const std::array<float, 16>& layout) {
+    Frame* frame = GetRenderFrame();
+    draw_scheduler.EndRendering();
+    const auto cmdbuf = draw_scheduler.CommandBuffer();
+    Shader::ImageResource resource{};
+    auto desc = VideoCore::TextureCache::ImageDesc{eyes, resource};
+    const auto image_id = texture_cache.FindImage(desc);
+    texture_cache.UpdateImage(image_id);
+    auto& image = texture_cache.GetImage(image_id);
+    auto view_info = desc.view_info;
+    view_info.mapping.a = vk::ComponentSwizzle::eOne;
+    const vk::ImageView view = *image.FindView(view_info).image_view;
+    runtime.Transit(&image, vk::ImageLayout::eShaderReadOnlyOptimal,
+                    vk::PipelineStageFlagBits2::eFragmentShader, vk::AccessFlagBits2::eShaderRead);
+    runtime.FlushBarriers();
+    const vk::ImageMemoryBarrier2 pre_barrier{
+        .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+        .srcAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite,
+        .dstStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+        .dstAccessMask = vk::AccessFlagBits2::eColorAttachmentWrite,
+        .oldLayout = vk::ImageLayout::eUndefined,
+        .newLayout = vk::ImageLayout::eColorAttachmentOptimal,
+        .image = frame->image,
+        .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+    };
+    cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &pre_barrier});
+    const float fw = float(frame->width), fh = float(frame->height);
+    // The quadrant (top left corner, uv) holding a layer whose centre is c.
+    auto quadrant = [](float c) { return c < 0.5f ? 0.0f : 0.5f; };
+    std::array<HostPasses::PostProcessingPass::Layer, 4> layers{};
+    std::size_t count = 0;
+    for (int eye = 0; eye < 2; ++eye) {
+        const float* l = layout.data() + eye * 8;
+        const float wsx = l[0], wsy = l[1], wcx = l[2], wcy = l[3];
+        const float nsx = l[4], nsy = l[5], ncx = l[6], ncy = l[7];
+        const float x0 = eye * fw / 2, eye_w = fw / 2;
+        const float wu = quadrant(wcx), wv = quadrant(wcy);
+        layers[count++] = {x0, 0, eye_w, fh, wu, wv, 0.5f, 0.5f, false};
+        if (nsx <= 0 || nsy <= 0 || wsx <= 0 || wsy <= 0) {
+            continue;
+        }
+        // The near quadrant spans 0.25 uv each way from its centre: that many tangents, which in
+        // the wide layer are these uvs, and so this rectangle of the eye's half.
+        const float tx = 0.25f / nsx, ty = 0.25f / nsy;
+        const float left = x0 + (wcx - tx * wsx - wu) * 2 * eye_w;
+        const float top = (wcy - ty * wsy - wv) * 2 * fh;
+        layers[count++] = {left, top, 4 * tx * wsx * eye_w, 4 * ty * wsy * fh,
+                           quadrant(ncx), quadrant(ncy), 0.5f, 0.5f, true};
+    }
+    pp_pass.RenderLayers(cmdbuf, view, *frame, pp_settings, std::span{layers.data(), count});
+    if (Gow3Overlay::TakeScreenshotRequest()) {
+        const vk::ImageMemoryBarrier2 to_copy{
+            .srcStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+            .srcAccessMask = vk::AccessFlagBits2::eMemoryWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eTransfer,
+            .dstAccessMask = vk::AccessFlagBits2::eTransferRead,
+            .oldLayout = vk::ImageLayout::eGeneral,
+            .newLayout = vk::ImageLayout::eTransferSrcOptimal,
+            .image = frame->image,
+            .subresourceRange = {vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1},
+        };
+        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &to_copy});
+        SaveScreenshot(instance, draw_scheduler, cmdbuf, frame->image,
+                       vk::ImageLayout::eTransferSrcOptimal, frame->width, frame->height,
+                       swapchain.GetSurfaceFormat().format);
+        auto back = to_copy;
+        back.srcStageMask = vk::PipelineStageFlagBits2::eTransfer;
+        back.srcAccessMask = vk::AccessFlagBits2::eTransferRead;
+        back.dstStageMask = vk::PipelineStageFlagBits2::eAllCommands;
+        back.dstAccessMask = vk::AccessFlagBits2::eShaderRead;
+        back.oldLayout = vk::ImageLayout::eTransferSrcOptimal;
+        back.newLayout = vk::ImageLayout::eGeneral;
+        cmdbuf.pipelineBarrier2({.imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &back});
+    }
+    frame->ready_semaphore = draw_scheduler.GetWorkSemaphore()->Handle();
+    frame->ready_tick = draw_scheduler.CurrentTick();
+    SubmitInfo info{};
+    draw_scheduler.Flush(info);
     return frame;
 }
 

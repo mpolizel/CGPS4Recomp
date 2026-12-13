@@ -1400,6 +1400,48 @@ bool VideoOutDriver::SubmitFlip(VideoOutPort* port, s32 index, s64 flip_arg,
     return true;
 }
 
+bool VideoOutDriver::SubmitVrFlip(const u32* eyes, const float* layout) {
+    VideoOutPort* port = &main_port;
+    if (!port->is_open) {
+        return false;
+    }
+    {
+        std::unique_lock lock{port->port_mutex};
+        if (port->flip_status.flip_pending_num > 16) {
+            return false;
+        }
+        ++port->flip_status.flip_pending_num;
+        port->flip_status.submit_tsc = Libraries::Kernel::sceKernelReadTsc();
+    }
+    AmdGpu::Image texture;
+    static_assert(sizeof(AmdGpu::Image) == 32);
+    std::memcpy(&texture, eyes, sizeof(AmdGpu::Image));
+    std::array<float, 16> layers;
+    std::memcpy(layers.data(), layout, sizeof(layers));
+    liverpool->SendCommand([=, this]() {
+        Vulkan::Frame* frame = presenter->PrepareVrFrame(texture, layers);
+        const bool early = newest_active.load(std::memory_order_relaxed);
+        const Request request{
+            .frame = frame,
+            .port = port,
+            .flip_arg = 0,
+            .index = -1,
+            .eop = false,
+            .completed = early,
+        };
+        {
+            std::scoped_lock lock{mutex};
+            requests.push_back(request);
+        }
+        if (early) {
+            CompleteFlip(request);
+            DropOlderFinished();
+        }
+        request_cv.notify_all();
+    });
+    return true;
+}
+
 void VideoOutDriver::SubmitFlipInternal(VideoOutPort* port, s32 index, s64 flip_arg, bool is_eop) {
     Vulkan::Frame* frame;
     if (index == -1) {

@@ -60,7 +60,7 @@ Frontend::WindowSDL* g_window = nullptr;
 
 namespace Libraries::GnmDriver { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
 namespace Libraries::AvPlayer { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
-namespace Libraries::VideoOut { void RegisterLib(Core::Loader::SymbolsResolver* sym); }
+namespace Libraries::VideoOut { void RegisterLib(Core::Loader::SymbolsResolver* sym); bool Gow3SubmitVrFlip(const u32* eyes, const float* layout); }
 namespace Libraries::Kernel { void RegisterEventQueue(Core::Loader::SymbolsResolver* sym); }
 
 namespace {
@@ -450,4 +450,8 @@ extern "C" int gow3gpu_text_input_poll(char* out, uint64_t size) {
         out[n] = 0;
     }
     return state;
+}
+
+extern "C" int gow3gpu_vr_present(const uint32_t* eyes, const float* layout) {
+    return Libraries::VideoOut::Gow3SubmitVrFlip(eyes, layout) ? 1 : 0;
 }

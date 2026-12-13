@@ -1518,6 +1518,13 @@ void SetLoading(bool active, u32 done, u32 total) {
 std::atomic<bool> screenshot_requested{false};
 
 bool TakeScreenshotRequest() {
+    // GOW3_SCREENSHOT_TRIGGER=<file>: scripted tests ask for a screenshot by creating the file
+    // (checked every 30 presented frames, removed once taken), with no keyboard focus needed.
+    static const char* trigger = std::getenv("GOW3_SCREENSHOT_TRIGGER");
+    static unsigned frames;
+    if (trigger && *trigger && ++frames % 30 == 0 && std::remove(trigger) == 0) {
+        return true;
+    }
     return screenshot_requested.exchange(false, std::memory_order_acq_rel);
 }
 
