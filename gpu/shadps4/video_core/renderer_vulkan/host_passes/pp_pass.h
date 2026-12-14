@@ -23,6 +23,8 @@ public:
         u32 mask = 0;                  ///< gow3 VR: black texels show what is under them
         float uv_offset[2] = {0, 0};   ///< gow3 VR: the part of the input drawn
         float uv_scale[2] = {1, 1};
+        float white = 200.0f;          ///< gow3 HDR: nits of the SDR white
+        float highlights = 1.0f;       ///< gow3 HDR: the brightest texels times this
     };
 
     /// gow3 VR: one part of the input drawn into one rectangle of the frame (pixels).

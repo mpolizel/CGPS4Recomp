@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/ir/basic_block.h"
@@ -751,7 +753,27 @@ void PatchImageSampleArgs(IR::Inst& inst, Info& info, const ImageResource& image
     const bool is_msaa = view_type == AmdGpu::ImageType::Color2DMsaa ||
                          view_type == AmdGpu::ImageType::Color2DMsaaArray;
     const bool unnormalized = sampler.force_unnormalized || inst_info.is_unnormalized;
-    const bool needs_dimentions = (!is_msaa && unnormalized) || (is_msaa && !unnormalized);
+    // gow3: UE4's vertex animation textures (Concrete Genie's seagulls) hold a position per texel
+    // and are read with coordinates on the texels' edges: they need the GPU's rounding
+    // (Sampler::RoundsPointCoord), or some vertices take their neighbour's position.
+    static const bool rounding = [] {
+        const char* env = std::getenv("GOW3_POINT_ROUND");
+        return !(env && env[0] == '0');
+    }();
+    const bool round_point = rounding && info.sw_stage == SwStage::Vertex &&
+                             sampler.RoundsPointCoord() && !is_msaa && !inst_info.is_gather &&
+                             !inst_info.is_depth;
+    if (info.sw_stage == SwStage::Vertex && std::getenv("GOW3_VERTEX_TEXTURE_TRACE")) {
+        std::printf("Vertex texture: shader %016llx image %ux%u fmt %u num %u tile %u pitch %u mips %u..%u "
+                    "sampler %016llx %016llx lod %d level0 %d round %d\n",
+                    (unsigned long long)info.pgm_hash, u32(image.width) + 1, u32(image.height) + 1,
+                    u32(image.GetDataFmt()), u32(image.GetNumberFmt()), u32(image.tiling_index),
+                    u32(image.pitch) + 1, u32(image.base_level), u32(image.last_level),
+                    (unsigned long long)u64(sampler.raw0), (unsigned long long)u64(sampler.raw1),
+                    int(inst_info.has_lod), int(inst_info.force_level0), int(round_point));
+    }
+    const bool needs_dimentions =
+        (!is_msaa && unnormalized) || (is_msaa && !unnormalized) || round_point;
     const auto dimensions =
         needs_dimentions ? ir.ImageQueryDimension(handle, ir.Imm32(0u), ir.Imm1(false), inst_info)
                          : IR::Value{};
@@ -771,7 +793,12 @@ void PatchImageSampleArgs(IR::Inst& inst, Info& info, const ImageResource& image
             // Normalize the coordinate for sampling, dividing by its corresponding dimension.
             const auto dim =
                 ir.ConvertUToF(32, 32, IR::U32{ir.CompositeExtract(dimensions, dim_idx)});
-            return ir.FPDiv(coord, dim);
+            return ir.FPDiv(round_point ? IR::F32{ir.FPAdd(coord, ir.Imm32(1.0f / 512.0f))} : coord, dim);
+        }
+        if (round_point) {
+            const auto dim =
+                ir.ConvertUToF(32, 32, IR::U32{ir.CompositeExtract(dimensions, dim_idx)});
+            return ir.FPAdd(coord, ir.FPDiv(ir.Imm32(1.0f / 512.0f), dim));
         }
         return coord;
     };

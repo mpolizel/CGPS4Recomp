@@ -4,6 +4,7 @@
 #include "../src/runtime_pad.c"
 
 static int capture;
+int runtime_camera_has_mouse(void) { return 0; }
 int gow3gpu_overlay_captures_input(void) { return capture; }
 uintptr_t runtime_lookup(const RuntimeExport *table, size_t count, const char *name) {
     (void)table; (void)count; (void)name;

@@ -67,6 +67,7 @@ struct FMaskSpecialization {
 struct SamplerSpecialization {
     u8 force_unnormalized : 1;
     u8 force_degamma : 1;
+    u8 round_point_coord : 1; ///< gow3: vertex stage only, see Sampler::RoundsPointCoord
 
     bool operator==(const SamplerSpecialization&) const = default;
 };
@@ -150,9 +151,11 @@ struct StageSpecialization {
                          spec.height = sharp.height;
                      });
         ForEachSharp(samplers, info->samplers,
-                     [](auto& spec, const auto& desc, AmdGpu::Sampler sharp) {
+                     [&](auto& spec, const auto& desc, AmdGpu::Sampler sharp) {
                          spec.force_unnormalized = sharp.force_unnormalized;
                          spec.force_degamma = sharp.force_degamma;
+                         spec.round_point_coord =
+                             info->sw_stage == SwStage::Vertex && sharp.RoundsPointCoord();
                      });
 
         // Initialize runtime_info fields that rely on analysis in tessellation passes

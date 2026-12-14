@@ -299,6 +299,9 @@ def main():
             print(f'Output resolution: {width}x{height} (cg_output={output})', flush=True)
         if cvars:
             env.setdefault('GOW3_UE4_FORCE_CVARS', ';'.join(cvars))
+        # HDR (cgps4.ini hdr, on by default): the runtime shows the picture as HDR10 while the
+        # display is in HDR mode.
+        env.setdefault('GOW3_HDR', '0' if ini_values.get('hdr', '1').strip() == '0' else '1')
     engine_fps = int(graphics['engine_fps'])
     if graphics_options.no_frame_caps(ini_values):
         engine_fps = 1000  # no engine bound (UE4 SmoothedFrameRateRange); the present limit is off too

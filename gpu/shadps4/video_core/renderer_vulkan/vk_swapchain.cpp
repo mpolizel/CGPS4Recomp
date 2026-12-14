@@ -15,6 +15,8 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
 
+extern bool gow3_display_hdr; // gow3: window.cpp
+
 namespace Vulkan {
 
 static constexpr vk::SurfaceFormatKHR SURFACE_FORMAT_HDR = {
@@ -280,6 +282,15 @@ void Swapchain::FindPresentFormat() {
         }) != formats.end();
     // Also make sure that user allowed us to use HDR
     supports_hdr &= EmulatorSettings.IsHdrAllowed();
+    // gow3: and that the window's display shows HDR now. NVIDIA lists HDR10 for any HDR display, also
+    // with Windows' HDR switch off, and the picture would look washed out there.
+    // GOW3_HDR=2 (diagnostics): whatever the display's mode is.
+    const char* hdr = std::getenv("GOW3_HDR");
+    if (EmulatorSettings.IsHdrAllowed() && !gow3_display_hdr && !(hdr && *hdr == '2')) {
+        supports_hdr = false;
+        std::printf("HDR: off (the display is not in HDR mode)\n");
+    }
+    needs_hdr = supports_hdr;
 
     // If there is a single undefined surface format, the device doesn't care, so we'll just use
     // RGBA sRGB.

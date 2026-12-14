@@ -146,4 +146,8 @@ void runtime_ue4_request_cvar(const char *name, const char *value);
 void runtime_ue4_particle_single_pass(int on);
 void runtime_sse4a_install(unsigned char *image, size_t image_size, unsigned char *stubs, size_t stubs_size);
 int runtime_sse4a_emulate(void *context_record);
+/* Concrete Genie: the mouse turns the camera (runtime_camera.c). */
+void runtime_camera_install(unsigned char *image, size_t image_size, unsigned char *stubs);
+int runtime_camera_has_mouse(void);
+void runtime_pad_mouse_take(float *x, float *y);
 #endif

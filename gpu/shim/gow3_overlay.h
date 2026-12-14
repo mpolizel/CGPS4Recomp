@@ -43,7 +43,8 @@ bool TakeScreenshotRequest();
 void LogPresent();
 
 /// Present thread: draws into `view` (layout ColorAttachmentOptimal).
-void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent);
+/// hdr: the swapchain is HDR10 (A2B10G10R10, PQ).
+void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, bool hdr);
 
 /// The menu is open or a text entry is shown: the game's input is held neutral.
 bool CapturesInput();

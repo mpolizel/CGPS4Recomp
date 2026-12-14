@@ -1591,7 +1591,39 @@ void LogPresent() {
     }
 }
 
-void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
+/// The overlay's colours as HDR10 (BT.2020 PQ, white at 200 nits): what is drawn over an HDR
+/// picture. Per vertex, so ImGui's shaders stay as they are.
+static void ColorsToPq(ImDrawData* data) {
+    static const auto linear = [] {
+        std::array<float, 256> table{};
+        for (int i = 0; i < 256; ++i) {
+            const float c = i / 255.0f;
+            table[i] = c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+        }
+        return table;
+    }();
+    const auto pq = [](float v) {
+        const float p = std::pow(std::max(v, 0.0f) * 0.02f, 0.1593017578125f); // 200 / 10000 nits
+        return ImU32(std::pow((0.8359375f + 18.8515625f * p) / (1.0f + 18.6875f * p), 78.84375f) * 255.0f + 0.5f);
+    };
+    ImU32 last_in = 0, last_out = pq(0.0f) * 0x010101u;
+    for (ImDrawList* list : data->CmdLists) {
+        for (ImDrawVert& v : list->VtxBuffer) {
+            const ImU32 in = v.col & 0xffffffu;
+            if (in != last_in) {
+                const float r = linear[(v.col >> IM_COL32_R_SHIFT) & 255], g = linear[(v.col >> IM_COL32_G_SHIFT) & 255],
+                            b = linear[(v.col >> IM_COL32_B_SHIFT) & 255];
+                last_in = in;
+                last_out = pq(0.6274f * r + 0.3293f * g + 0.0433f * b) << IM_COL32_R_SHIFT |
+                           pq(0.0691f * r + 0.9195f * g + 0.0114f * b) << IM_COL32_G_SHIFT |
+                           pq(0.0164f * r + 0.0880f * g + 0.8956f * b) << IM_COL32_B_SHIFT;
+            }
+            v.col = (v.col & IM_COL32_A_MASK) | last_out;
+        }
+    }
+}
+
+void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent, bool hdr) {
     // Present interval for the FPS readout (measured also while nothing is drawn).
     const auto now = std::chrono::steady_clock::now();
     const float ms = std::chrono::duration<float, std::milli>(now - last_present).count();
@@ -1645,6 +1677,9 @@ void Render(vk::CommandBuffer cmdbuf, vk::ImageView view, vk::Extent2D extent) {
         ChoiceBox();
     }
     ImGui::Render();
+    if (hdr) {
+        ColorsToPq(ImGui::GetDrawData());
+    }
 
     const vk::RenderingAttachmentInfo attachment{
         .imageView = view,

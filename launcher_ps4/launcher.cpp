@@ -391,6 +391,9 @@ static void build_settings()
             if (!dlss_off.empty()) return dlss_off;
             return cfg(L"ue4_dlss", L"1") == L"0" ? T(L"Turn DLSS on to choose its quality.") : std::wstring();
         }});
+    video.items.push_back({L"hdr", L"HDR", L"1",
+        T(L"Brighter lights, same colors. Works when HDR is on in the Windows display settings."),
+        {{L"1", on}, {L"0", off}}, nullptr});
     video.items.push_back({L"vsync", T(L"Vertical sync (VSync)"), L"1",
         T(L"Prevents tearing. With FreeSync/G-Sync displays it can stay on."),
         {{L"1", on}, {L"0", off}}, nullptr});
@@ -415,8 +418,8 @@ static void build_settings()
     std::vector<Choice> speeds;
     for (int v = 20; v <= 300; v += v < 200 ? 20 : 50) speeds.push_back({std::to_wstring(v), std::to_wstring(v) + L"%"});
     pad.items.push_back({L"mouse_sensitivity", T(L"Mouse sensitivity"), L"100",
-        T(L"The left mouse button is R2 and the right one L2. In the game, Painting Controls must be Motion Control."), speeds,
-        [] { return cfg(L"pad_stick_gyro", L"auto") != L"mouse" ? T(L"The mouse does not aim the painting.") : std::wstring(); }});
+        T(L"The mouse turns the camera and aims the painting. The left button is R2 (paints), the right one L2."), speeds,
+        [] { return cfg(L"pad_stick_gyro", L"auto") != L"mouse" ? T(L"Choose Mouse above to use it.") : std::wstring(); }});
     g_sections.push_back(pad);
 
     Section game{0xE7B8, T(L"Game"), T(L"Version and update"), {}};
@@ -843,7 +846,7 @@ static std::wstring log_tail(const std::wstring& p, size_t lines)
 // Updating downloads the release's .zip, unpacks it over the port (the games, saves and
 // settings are kept) and starts the new launcher.
 
-static const wchar_t kVersion[] = L"0.0.5rc";
+static const wchar_t kVersion[] = L"0.0.6rc";
 
 struct Release { std::wstring tag, name, notes, zip; };
 struct Updates {
@@ -1744,7 +1747,10 @@ static void draw_settings(float t, float dt)
                          std::to_wstring(g_mon_h), std::to_wstring(g_mon_hz));
     text(sys, f_small, 120, 142, 1100, 22);
 
-    const float list_x = 120, list_y = 196, row_h = 54, list_w = 1040;
+    const float list_x = 120, list_y = 196, list_w = 1040;
+    // A longer list gets lower rows: the help text under it starts at 590.
+    const size_t rows = g_settings_level == 0 ? g_sections.size() : g_sections[g_sec].items.size();
+    const float row_h = rows * 54.0f > 388.0f ? 388.0f / rows : 54.0f;
     if (g_settings_level == 0) {
         ease(g_sec_pos, (float)g_sec, dt);
         for (int i = 0; i < (int)g_sections.size(); ++i) {

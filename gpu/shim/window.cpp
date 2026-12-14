@@ -12,6 +12,11 @@
 #include "gow3_graphics.h"
 #include "gow3_settings.h"
 
+/// Whether the window's display was in HDR mode when the window opened (vk_swapchain.cpp).
+bool gow3_display_hdr = false;
+/// Nits of SDR white there (Windows' "SDR content brightness") and how far highlights go above it.
+float gow3_display_white = 200.0f, gow3_display_highlights = 2.0f;
+
 namespace Frontend {
 
 WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}, height{height_} {
@@ -43,6 +48,16 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, const char* title) : width{width_}
     window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     ASSERT_MSG(window, "Failed to create window: {}", SDL_GetError());
+    gow3_display_hdr = SDL_GetBooleanProperty(
+        SDL_GetDisplayProperties(SDL_GetDisplayForWindow(window)), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN,
+        false);
+    if (gow3_display_hdr) {
+        const SDL_PropertiesID wp = SDL_GetWindowProperties(window);
+        const float white = SDL_GetFloatProperty(wp, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0f); // 1: 80 nits
+        const float headroom = SDL_GetFloatProperty(wp, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0f);
+        if (white > 0.0f) gow3_display_white = std::clamp(white * 80.0f, 80.0f, 480.0f);
+        if (headroom > 1.0f) gow3_display_highlights = std::min(headroom, 2.0f);
+    }
     // gow3: the game's own icon (run.py converts sce_sys/icon0.png to BMP, SDL's built-in format).
     if (const char* icon_path = std::getenv("GOW3_WINDOW_ICON")) {
         if (SDL_Surface* icon = SDL_LoadBMP(icon_path)) {
@@ -252,7 +267,8 @@ void WindowSDL::UpdateCursor() {
     // it neither stops at the screen's edge nor clicks another window; free in the menus.
     static const bool mouse_aims = [] {
         const char* env = std::getenv("GOW3_PAD_STICK_GYRO");
-        return env && !std::strcmp(env, "mouse");
+        // Scripted tests (GOW3_PAD_FILE) never take the person's pointer.
+        return env && !std::strcmp(env, "mouse") && !std::getenv("GOW3_PAD_FILE");
     }();
     if (mouse_aims) {
         const bool hold = focused && !Gow3Overlay::CapturesInput();

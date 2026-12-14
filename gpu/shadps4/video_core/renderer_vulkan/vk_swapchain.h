@@ -65,7 +65,10 @@ public:
     }
 
     vk::SurfaceFormatKHR GetSurfaceFormat() const {
-        return surface_format;
+        // gow3: HDR10 from the start when the display is in HDR mode (the presenter converts).
+        return needs_hdr ? vk::SurfaceFormatKHR{vk::Format::eA2B10G10R10UnormPack32,
+                                                vk::ColorSpaceKHR::eHdr10St2084EXT}
+                         : surface_format;
     }
 
     vk::SwapchainKHR GetHandle() const {

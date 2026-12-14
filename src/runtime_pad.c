@@ -363,6 +363,12 @@ static bool SDLCALL mouse_watch(void *user, SDL_Event *event) {
     pthread_mutex_unlock(&motion_lock);
     return true;
 }
+/* The mouse's movement since it was last taken (runtime_camera.c). */
+void runtime_pad_mouse_take(float *x, float *y) {
+    pthread_mutex_lock(&motion_lock);
+    *x=mouse.x; *y=mouse.y; mouse.x=mouse.y=0.0f;
+    pthread_mutex_unlock(&motion_lock);
+}
 static int mouse_aims(void) {
     static int on=-1;
     if (on<0) { const char *env=getenv("GOW3_PAD_STICK_GYRO"); on=env && !strcmp(env,"mouse"); }
@@ -736,7 +742,7 @@ static void apply_stick_gyro(PadData *d) {
             scale=MOUSE_RATE*(float)(percent<10 ? 10 : percent>500 ? 500 : percent)/100.0f;
         }
         yaw_turn=pitch_turn=0.0f;
-        if (!again) {
+        if (!again && !runtime_camera_has_mouse()) { /* while walking it turns the camera */
             pthread_mutex_lock(&motion_lock);
             yaw_turn=-mouse.x*scale; pitch_turn=-mouse.y*scale*(16.0f/9.0f); mouse.x=mouse.y=0.0f;
             pthread_mutex_unlock(&motion_lock);

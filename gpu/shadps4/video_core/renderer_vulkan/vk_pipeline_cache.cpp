@@ -468,6 +468,13 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
         std::fprintf(stderr, "QueueShader %#llx stage %u perm %zu initial %d\n",
                      (unsigned long long)params.hash, unsigned(stage), permutation, int(initial));
     }
+    // GOW3_VERTEX_DUMP=<folder>: the guest code of every vertex shader, for llvm-mc / llvm-objdump.
+    if (static const char* folder = std::getenv("GOW3_VERTEX_DUMP"); folder && l_stage == SwStage::Vertex) {
+        if (std::FILE* f = std::fopen(std::format("{}/{:016x}.bin", folder, params.hash).c_str(), "wb")) {
+            std::fwrite(params.code.data(), 4, params.code.size(), f);
+            std::fclose(f);
+        }
+    }
     PhaseTimer snapshot{g_gow3_snapshot_ns};
     auto build = std::make_shared<AsyncShaderCompilation>();
     build->device = instance.GetDevice();

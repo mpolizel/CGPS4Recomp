@@ -31,10 +31,15 @@ NVIDIA DLSS (RTX graphics cards)
   repository (github.com/NVIDIA/DLSS) the first time it opens; it is NVIDIA's software, used under
   NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt). Later: Settings > Video > NVIDIA DLSS.
 
+HDR
+- Settings > Video > HDR is on by default and works when HDR is on in the Windows display settings
+  (Win+Alt+B) before the game starts. Colors stay the same; lights get brighter.
+
 Painting with a motion sensor or the mouse
 - Settings > Controller > Aim the painting with: Automatic uses the controller's motion sensor when
-  it has one (DualShock 4, DualSense...), else the right stick. Mouse: the left button is R2
-  (paints), the right one L2. In the game, Options > Game > Painting Controls must be Motion Control.
+  it has one (DualShock 4, DualSense...), else the right stick. Mouse: it also turns the camera;
+  the left button is R2 (paints), the right one L2, and the game's Painting Controls are set by
+  themselves. With the others, Options > Game > Painting Controls must be Motion Control.
 - Steam Input and DS4Windows can show the controller to the game as an Xbox one, without its
   sensor: turn them off for this game.
 

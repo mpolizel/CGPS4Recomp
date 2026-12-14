@@ -380,10 +380,9 @@ void VideoOutDriver::Flip(const Request& req) {
     last_game_flip.store(std::chrono::steady_clock::now().time_since_epoch().count(),
                          std::memory_order_relaxed);
     Gow3FlipTrace::Note("release", req.flip_arg);
-    // Update HDR status before presenting, then present the frame (gow3: on the swap thread).
+    // Present the frame (gow3: on the swap thread).
     const auto deadline = std::exchange(flip_deadline, {});
-    RunPresenter([this, frame = req.frame, hdr = req.port->is_hdr, flip_arg = req.flip_arg, deadline] {
-        presenter->SetHDR(hdr);
+    RunPresenter([this, frame = req.frame, flip_arg = req.flip_arg, deadline] {
         presenter->SetPresentTag(flip_arg);
         presenter->SetPresentDeadline(deadline);
         presenter->Present(frame);

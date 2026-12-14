@@ -461,6 +461,13 @@ struct Sampler {
         return true;
     }
 
+    /// gow3: without TRUNC_COORD the GPU rounds a point-sampled coordinate to 1/256 of a texel
+    /// before it picks the texel: one a hair below a texel's edge reads the next texel.
+    bool RoundsPointCoord() const noexcept {
+        return trunc_coord == 0 && xy_mag_filter == Filter::Point &&
+               xy_min_filter == Filter::Point;
+    }
+
     bool operator==(const Sampler& other) const noexcept {
         return std::memcmp(this, &other, sizeof(Sampler)) == 0;
     }

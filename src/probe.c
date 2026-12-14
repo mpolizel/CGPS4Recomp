@@ -952,6 +952,9 @@ int main(int argc, char **argv) {
     unsigned char *sse4a_stubs = allocate(page_size);
     runtime_sse4a_install(image, size, sse4a_stubs, page_size);
     protect(sse4a_stubs, page_size, 5);
+    unsigned char *camera_stubs = allocate(page_size);
+    runtime_camera_install(image, size, camera_stubs);
+    protect(camera_stubs, page_size, 5);
     /* Cheats, multipliers and the health bar hook God of War III's code (CUSA01623) only. */
     char hooks_sfo[4096], hooks_serial[32]="";
     snprintf(hooks_sfo,sizeof(hooks_sfo),"%s/sce_sys/param.sfo",app0 ? app0 : ".");

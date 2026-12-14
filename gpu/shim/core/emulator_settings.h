@@ -57,7 +57,7 @@ public:
     bool IsCopyGpuBuffers() { static const auto value = Flag("GOW3_COPY_GPU_BUFFERS", false); return value; }
     bool IsDirectMemoryAccessEnabled() { static const auto value = Flag("GOW3_DIRECT_MEMORY_ACCESS", false); return value; }
     bool IsDumpShaders() { static const auto value = Flag("GOW3_DUMP_SHADERS", false); return value; }
-    bool IsHdrAllowed() { static const auto value = Flag("GOW3_HDR", false); return value; }
+    bool IsHdrAllowed() { static const auto value = Number("GOW3_HDR", 0) > 0; return value; } // 2: see vk_swapchain.cpp
     bool IsNullGPU() { static const auto value = Flag("GOW3_NULL_GPU", false); return value; }
     bool IsPatchShaders() { return false; }
     bool IsPipelineCacheArchived() { return false; }
