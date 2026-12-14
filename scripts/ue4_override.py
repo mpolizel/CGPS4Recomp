@@ -139,17 +139,21 @@ def read_file(game, name):
     for pak in game_paks(game):
         entries = read_index(pak)
         if name in entries:
-            offset, size, compression, blocks = entries[name]
-            with open(pak, 'rb') as f:
-                if not compression:
-                    f.seek(offset + 53)  # the entry header in front of the data
-                    return f.read(size)
-                data = bytearray()
-                for start, end in blocks:
-                    f.seek(offset + start)
-                    data += zlib.decompress(f.read(end - start))
-                return bytes(data)
+            return read_entry(pak, entries[name])
     raise FileNotFoundError(name)
+
+
+def read_entry(pak, record):
+    offset, size, compression, blocks = record
+    with open(pak, 'rb') as f:
+        if not compression:
+            f.seek(offset + 53)  # the entry header in front of the data
+            return f.read(size)
+        data = bytearray()
+        for start, end in blocks:
+            f.seek(offset + start)
+            data += zlib.decompress(f.read(end - start))
+        return bytes(data)
 
 
 def fstring(text):

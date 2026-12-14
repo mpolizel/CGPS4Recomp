@@ -372,11 +372,23 @@ static void build_settings()
     auto res = [&](const wchar_t* v, const wchar_t* l, int h) {
         return Choice{v, std::wstring(l) + (h > g_mon_h ? above : L"")};
     };
+    // Ultrawide: the game shows more of the scene at the sides (src/runtime_camera.c).
+    std::vector<Choice> sizes{res(L"720p", L"1280 x 720 (720p)", 720), res(L"1080p", L"1920 x 1080 (1080p)", 1080),
+                              res(L"1440p", L"2560 x 1440 (1440p)", 1440), res(L"4k", L"3840 x 2160 (4K)", 2160)};
+    auto wide = [&](int w, int h) {
+        const std::wstring value = std::to_wstring(w) + L"x" + std::to_wstring(h);
+        for (const Choice& c : sizes)
+            if (c.value == value) return;
+        sizes.push_back({value, std::to_wstring(w) + L" x " + std::to_wstring(h) + L" (ultrawide)" +
+                                    (w > g_mon_w || h > g_mon_h ? above : L"")});
+    };
+    wide(2560, 1080);
+    wide(3440, 1440);
+    if (g_mon_w * 10 > g_mon_h * 18) wide(g_mon_w, g_mon_h); // this display's own
     video.items.push_back({L"cg_output", T(L"Resolution"), L"1080p",
         F(T(L"The size of the game's final image. Your display: {0}. Above it, the image is scaled down on screen, with more sharpness."),
           std::to_wstring(g_mon_w) + L"x" + std::to_wstring(g_mon_h)),
-        {res(L"720p", L"1280 x 720 (720p)", 720), res(L"1080p", L"1920 x 1080 (1080p)", 1080),
-         res(L"1440p", L"2560 x 1440 (1440p)", 1440), res(L"4k", L"3840 x 2160 (4K)", 2160)}, nullptr});
+        sizes, nullptr});
     video.items.push_back({L"cg_fps", T(L"Maximum frame rate"), L"auto",
         F(T(L"The PS4 runs this game at 30 FPS. The game's engine reaches about 60. Display: {0} Hz."), std::to_wstring(g_mon_hz)),
         {{L"auto", fps_auto}, {L"30", T(L"30 FPS (as on the PS4)")}, {L"40", L"40 FPS"}, {L"50", L"50 FPS"},
@@ -846,7 +858,7 @@ static std::wstring log_tail(const std::wstring& p, size_t lines)
 // Updating downloads the release's .zip, unpacks it over the port (the games, saves and
 // settings are kept) and starts the new launcher.
 
-static const wchar_t kVersion[] = L"0.0.6rc";
+static const wchar_t kVersion[] = L"0.0.7rc";
 
 struct Release { std::wstring tag, name, notes, zip; };
 struct Updates {
@@ -1631,7 +1643,8 @@ static void draw_home(float t, float dt)
                 bx += bw + 14;
             }
             std::wstring res = cfg(L"cg_output", L"1080p");
-            for (auto& ch : res) ch = (wchar_t)towupper(ch);
+            if (res.find(L'x') == std::wstring::npos)
+                for (auto& ch : res) ch = (wchar_t)towupper(ch);
             if (res == L"2160P") res = L"4K";
             if (res.size() > 1 && res.back() == L'P') res.back() = L'p';
             std::wstring summary = F(T(L"Resolution {0}   ·   {1} FPS   ·   DLSS {2}"), res,

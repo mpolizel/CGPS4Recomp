@@ -31,6 +31,10 @@ NVIDIA DLSS (RTX graphics cards)
   repository (github.com/NVIDIA/DLSS) the first time it opens; it is NVIDIA's software, used under
   NVIDIA's license (bin\NVIDIA-DLSS-LICENSE.txt). Later: Settings > Video > NVIDIA DLSS.
 
+Ultrawide
+- Settings > Video > Resolution has ultrawide sizes; use full screen. The game shows more of the
+  scene at the sides. The films were made in 16:9 and keep black sides.
+
 HDR
 - Settings > Video > HDR is on by default and works when HDR is on in the Windows display settings
   (Win+Alt+B) before the game starts. Colors stay the same; lights get brighter.

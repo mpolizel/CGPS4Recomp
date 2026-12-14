@@ -105,8 +105,8 @@ def update_files(folder):
             yield relative, source
 
 
-def update_view(game, out, update):
-    """The game with an unpacked update laid over it: <out>/game-update, kept between starts and
+def update_view(game, out, update, name='game-update'):
+    """The game with an unpacked update laid over it: <out>/<name>, kept between starts and
     built again only when the game or the update changes (a running game reads from it, so it is
     never removed while still current)."""
     game, update, out = Path(game).resolve(strict=True), Path(update).resolve(strict=True), Path(out).resolve()
@@ -116,7 +116,7 @@ def update_view(game, out, update):
     out.mkdir(parents=True, exist_ok=True)
     if os.name == 'nt' and out.drive.casefold() != game.drive.casefold():
         out = game.parent  # hard links only reach the game's volume (build_overlay)
-    view, marker = out / 'game-update', out / 'game-update.source'
+    view, marker = out / name, out / f'{name}.source'
     if view.is_dir() and marker.is_file() and marker.read_text() == stamp:
         return view
     if view.exists():

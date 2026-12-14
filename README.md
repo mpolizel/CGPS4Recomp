@@ -34,6 +34,8 @@ which recompiles the game's shaders and translates its GPU commands to Vulkan.
 - **Frame rate**: 60 FPS by default (the PS4 runs the game at 30), or 30 / 40 / 50.
 - **Resolution**: 720p to 4K output; **NVIDIA DLSS** on RTX cards (Quality, Balanced,
   Performance or DLAA).
+- **Ultrawide**: choose an ultrawide resolution (Settings > Video > Resolution) and full screen. The
+  game shows more of the scene at the sides; menus and films keep their 16:9.
 - **HDR**: on by default, used when HDR is on in the Windows display settings. The port makes it
   from the game's normal picture: same colors, brighter lights.
 - **Painting**: the game aims the brush with the DualShock 4's motion sensor. The port reads the

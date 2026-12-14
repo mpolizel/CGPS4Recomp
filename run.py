@@ -279,7 +279,7 @@ def main():
         # render target pool grows to 512 MB (patches/ConcreteGenie.xml): a 4K back buffer did
         # not fit in the base PS4's 128 MB, native 4K not in the PS4 Pro's 256 MB.
         output = (env.get('GOW3_CG_OUTPUT') or ini_values.get('cg_output') or '1080p').strip().lower()
-        size = {'1080p': (1920, 1080), '1440p': (2560, 1440), '4k': (3840, 2160),
+        size = {'720p': (1280, 720), '1080p': (1920, 1080), '1440p': (2560, 1440), '4k': (3840, 2160),
                 '2160p': (3840, 2160)}.get(output)
         if not size and 'x' in output:
             try:
@@ -297,6 +297,14 @@ def main():
                 if pool not in names:
                     env['GOW3_PATCHES'] = ';'.join(names + [pool])
             print(f'Output resolution: {width}x{height} (cg_output={output})', flush=True)
+            if width * 10 > height * 18 and env.get('GOW3_ULTRAWIDE') != '0':
+                # Wider than 16:9: the cameras show more at the sides (src/runtime_camera.c) and the
+                # game's black covers reach them (scripts/ultrawide.py).
+                import ultrawide
+                try:
+                    game = ultrawide.build(game, out)
+                except (OSError, ValueError) as error:
+                    print(f'Ultrawide: covers unchanged ({error})', flush=True)
         if cvars:
             env.setdefault('GOW3_UE4_FORCE_CVARS', ';'.join(cvars))
         # HDR (cgps4.ini hdr, on by default): the runtime shows the picture as HDR10 while the

@@ -144,8 +144,51 @@ static void turn_stub(unsigned char *stub, const void *turned, int reg, const ch
     put_back_jump(put(stub,code+before,size-before),back);
 }
 
+/* Ultrawide (an output wider than 16:9): the game's cameras keep their own 16:9, with black sides.
+ * Unreal's CalculateProjectionMatrixGivenView(view, axis constraint, viewport, projection data) gets
+ * the view with the picture's real shape and a horizontal field of view widened to match: the height
+ * seen stays the same, the sides show more. */
+enum { VIEW_FOV=0x18, VIEW_ASPECT=0x28, VIEW_FLAGS=0x2c /* bit 0: keeps its aspect */, VIEW_ORTHOGRAPHIC=0x2d, DATA_RECT=0x90 };
+typedef void (ABI *ProjectionFn)(unsigned char *view, const unsigned char *axis, void *viewport, unsigned char *data);
+static ProjectionFn game_projection;
+static int wide_trace;
+static ABI void wide_projection(unsigned char *view, const unsigned char *axis, void *viewport, unsigned char *data) {
+    int32_t rect[4];
+    float fov, aspect;
+    memcpy(rect,data+DATA_RECT,sizeof(rect)); memcpy(&fov,view+VIEW_FOV,4); memcpy(&aspect,view+VIEW_ASPECT,4);
+    const int keeps=view[VIEW_FLAGS]&1, width=rect[2]-rect[0], height=rect[3]-rect[1];
+    const float shape=width>0 && height>0 ? (float)width/(float)height : 0.0f, designed=keeps ? aspect : 16.0f/9.0f;
+    const int widen=view[VIEW_ORTHOGRAPHIC]!=1 && designed>1.0f && shape>designed*1.01f && fov>1.0f && fov<170.0f;
+    if (wide_trace) {
+        static float last_fov, last_aspect; static int last_keeps=-1;
+        if (fabsf(fov-last_fov)>2.0f || aspect!=last_aspect || keeps!=last_keeps) {
+            printf("Camera: %dx%d, fov %.2f aspect %.4f, keeps it %d, axis %d, widened %d\n",width,height,fov,aspect,keeps,*axis,widen);
+            last_fov=fov; last_aspect=aspect; last_keeps=keeps;
+        }
+    }
+    if (!widen) { game_projection(view,axis,viewport,data); return; }
+    const float half=3.14159265f/360.0f, wide=atanf(tanf(fov*half)*shape/designed)/half;
+    memcpy(view+VIEW_FOV,&wide,4); memcpy(view+VIEW_ASPECT,&shape,4);
+    game_projection(view,axis,viewport,data);
+    memcpy(view+VIEW_FOV,&fov,4); memcpy(view+VIEW_ASPECT,&aspect,4);
+}
+static const unsigned char projection_code[]={0x55,0x48,0x89,0xe5,0x41,0x56,0x53,0x48,0x83,0xec,0x10,0x49,0x89,0xfe,
+                                              0x48,0x89,0xcb,0x41,0xf6,0x46,0x2c,0x01};
+static void install_wide(unsigned char *image, size_t image_size, unsigned char *stub) {
+    const char *w=getenv("GOW3_INTERNAL_WIDTH"), *h=getenv("GOW3_INTERNAL_HEIGHT"), *on=getenv("GOW3_ULTRAWIDE"), *log=getenv("GOW3_ULTRAWIDE_TRACE");
+    if (!w || !h || atoi(h)<=0 || (float)atoi(w)/(float)atoi(h)<1.8f || (on && on[0]=='0')) return;
+    wide_trace=log && log[0]=='1';
+    const size_t at=find_once(image,0,image_size,projection_code,sizeof(projection_code));
+    if (!at) { printf("Camera: ultrawide unavailable (this build's code is not known)\n"); return; }
+    put_back_jump(put(stub+32,projection_code,7),image+at+7); /* the first three pushes, then the rest */
+    game_projection=(ProjectionFn)(void *)(stub+32);
+    put_address(put(stub,"\xff\x25\x00\x00\x00\x00",6),(const void *)wide_projection);
+    printf("Camera: ultrawide %s (%#zx)\n",jump(image,at,7,stub) ? "picture" : "unavailable, out of jump range",at);
+}
+
 /* `stubs`: one writable page, made executable by the caller afterwards. */
 void runtime_camera_install(unsigned char *image, size_t image_size, unsigned char *stubs) {
+    install_wide(image,image_size,stubs+1024);
     const char *aim=getenv("GOW3_PAD_STICK_GYRO"), *percent=getenv("GOW3_MOUSE_SENSITIVITY"), *log=getenv("GOW3_CAMERA_MOUSE_TRACE");
     mouse_on=aim && !strcmp(aim,"mouse");
     motion_control=mouse_on || (aim && !strcmp(aim,"0")); /* the controller's motion sensor */

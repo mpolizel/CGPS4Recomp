@@ -72,12 +72,14 @@
     },
     {
       "id": "cg_output", "label": "Resolution", "group": "Video",
-      "help": "The size of the game's final image. Above your display's, it is scaled down on screen, with more sharpness.",
+      "help": "The size of the game's final image. Above your display's, it is scaled down on screen, with more sharpness. Ultrawide shows more of the scene at the sides: use it in full screen.",
       "choices": [
         { "label": "1280 x 720 (720p)", "set": { "cg_output": "720p" } },
         { "label": "1920 x 1080 (1080p)", "set": { "cg_output": "1080p" } },
         { "label": "2560 x 1440 (1440p)", "set": { "cg_output": "1440p" } },
-        { "label": "3840 x 2160 (4K)", "set": { "cg_output": "4k" } }
+        { "label": "3840 x 2160 (4K)", "set": { "cg_output": "4k" } },
+        { "label": "2560 x 1080 (ultrawide)", "set": { "cg_output": "2560x1080" } },
+        { "label": "3440 x 1440 (ultrawide)", "set": { "cg_output": "3440x1440" } }
       ],
       "defaults": { "cg_output": "1080p" }
     },
@@ -113,6 +115,15 @@
       ],
       "defaults": { "cg_render_scale": "67" },
       "when": { "ue4_dlss": "1" }
+    },
+    {
+      "id": "hdr", "label": "HDR", "group": "Video",
+      "help": "Brighter lights, same colors. Works when HDR is on in the Windows display settings.",
+      "choices": [
+        { "label": "On", "set": { "hdr": "1" } },
+        { "label": "Off", "set": { "hdr": "0" } }
+      ],
+      "defaults": { "hdr": "1" }
     },
     {
       "id": "vsync", "label": "Vertical sync (VSync)", "group": "Video",
@@ -161,7 +172,7 @@
     },
     {
       "id": "mouse_sensitivity", "label": "Mouse sensitivity", "group": "Controller",
-      "help": "The left mouse button is R2 and the right one L2. In the game, Painting Controls must be Motion Control.",
+      "help": "The mouse turns the camera and aims the brush. The left button is R2 (paints) and the right one L2.",
       "slider": { "key": "mouse_sensitivity", "min": 20, "max": 300, "step": 10, "format": "%d" },
       "defaults": { "mouse_sensitivity": "100" },
       "when": { "pad_stick_gyro": "mouse" }
