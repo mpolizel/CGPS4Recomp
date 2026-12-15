@@ -6,14 +6,14 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your Concrete Genie (CUSA11834): its fake-signed .pkg, or the folder it was dumped to",
+      "label": "Your Concrete Genie (CUSA11834 American or CUSA11875 European): its fake-signed .pkg, or the folder it was dumped to",
       "formats": [{ "type": "file", "extensions": ["pkg"] }, { "type": "folder" }],
-      "check": { "file": "eboot.bin", "ids": ["CUSA11834"] }
+      "check": { "file": "eboot.bin", "ids": ["CUSA11834", "CUSA11875"] }
     },
     {
       "id": "update",
       "label": "The 01.07 update (.pkg or its folder)",
-      "help": "The port was made with update 01.07. Without it, the game plays as version 1.00.",
+      "help": "The port was made with update 01.07. It has to be from the same region as the game. Without it, the game plays as version 1.00.",
       "role": "update",
       "optional": true,
       "formats": [{ "type": "file", "extensions": ["pkg"] }, { "type": "folder" }]
