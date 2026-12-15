@@ -35,12 +35,15 @@ CONCRETE_GENIE = {
          # t.MaxFPS (30 in DefaultGame.ini): registered at 0x2f8f60e, run.py cg_fps.
          'max_fps_slot': 0x611d070,
          # r.SetRes (a string cvar, default 1280x720): registered at 0x2f8f3bb, cg_output.
-         'setres_slot': 0x611ce08},
+         'setres_slot': 0x611ce08,
+         # r.RHICmdTranslucencyPassDeferredContexts: registered at 0x1bc041d, run.py.
+         'translucency_contexts_slot': 0x609a1e8},
         {'eboot_sha256': '06f143de47f23a3ba0506e642148e2a553465bcf1e604d986ba246e5fb133e51',
-         # The same registrations at 0xc4ee6c, 0x2fba7de and 0x2fba58b.
+         # The same registrations at 0xc4ee6c, 0x2fba7de, 0x2fba58b and 0x1beba0d.
          'screen_percentage_slot': 0x5d0b6c8,
          'max_fps_slot': 0x6155c00,
-         'setres_slot': 0x6155998},
+         'setres_slot': 0x6155998,
+         'translucency_contexts_slot': 0x60d2d68},
     ),
 }
 CONCRETE_GENIE_IDS = ('CUSA11834',)

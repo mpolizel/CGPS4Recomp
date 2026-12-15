@@ -132,6 +132,10 @@ void runtime_host_scheduling_init(void) {
                             PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
         state.StateMask = 0; /* both controlled, both off: full speed, timer request honoured */
         BOOL ok = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof state);
+        if (!ok) { /* Windows 10 does not know the timer flag and refuses both */
+            state.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+            ok = SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &state, sizeof state);
+        }
         printf("Host scheduling: power throttling off%s (GOW3_POWER_THROTTLE=1 keeps it)\n",
                ok ? "" : " - REFUSED");
     }

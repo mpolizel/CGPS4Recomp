@@ -115,9 +115,26 @@ static int sleep_ns(uint64_t ns) {
 #endif
     return 0;
 }
+/* Concrete Genie: UE4's occlusion results are waited for with Sleep(0) in a loop, by four task
+ * graph threads at once (1.07: 0x3aae0). On Windows that kept four cores busy for most of every
+ * frame under a frame limit. A thread that yields many times in a row, with next to nothing
+ * between the calls, takes a short sleep instead. GOW3_YIELD_NAP=0: only yield, as before. */
+static int yield_nap(void) {
+    static int enabled=-1;
+    static __thread uint64_t last; static __thread unsigned streak;
+    if (enabled<0) { const char *v=getenv("GOW3_YIELD_NAP"); enabled=!(v && v[0]=='0'); }
+    if (!enabled) return 0;
+    uint64_t now=process_time_counter();
+    streak = now-last<20000 ? streak+1 : 0;   /* 20 us between two yields: a waiting loop */
+    last=now;
+    if (streak<64) return 0;
+    sleep_ns(100000);
+    last=process_time_counter();              /* the next yield still belongs to this wait */
+    return 1;
+}
 static ABI int32_t kernel_usleep(uint32_t usec) {
     RUNTIME_WAIT_BEGIN();
-    sleep_ns((uint64_t)usec*1000);
+    if (usec || !yield_nap()) sleep_ns((uint64_t)usec*1000);
     RUNTIME_WAIT_END(usec ? 3 : 2, (uint64_t)usec*1000);
     return 0;
 }

@@ -240,6 +240,12 @@ def main():
         except ValueError:
             scale = 67
         cvars = []
+        # White flashes on slower processors: UE4's worker threads translated the translucency
+        # pass on their own while the RHI thread had yet to pass on the particles' new buffer
+        # address (its unlock queues no fence for volatile buffers), and drew them from the last
+        # frame's memory, reused by then. 0: the RHI thread translates that pass itself, in order.
+        if known and env.get('GOW3_CG_ORDERED_PARTICLES') != '0':
+            cvars.append(f"r.RHICmdTranslucencyPassDeferredContexts@{late_dlss['translucency_contexts_slot']:#x}=0")
         # cgps4.ini ue4_dlss=0 (launcher Settings > Video, or F9 saved): DLSS off from the start.
         wanted = ini_values.get('ue4_dlss', '1').strip() != '0'
         if dlls and known and wanted:
