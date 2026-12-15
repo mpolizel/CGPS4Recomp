@@ -62,8 +62,7 @@ now**, **Later** and **Skip this version**. Your games, saves and settings are k
 
 Release candidate. The game starts, loads its saves and plays in versions 01.00 and 01.07, from the
 opening through the first areas; not every chapter has been verified. There is some stutter when
-the scenery changes a lot or the first time a place is seen, and HDR has not been checked on a real
-HDR screen yet. Please report problems in
+the scenery changes a lot or the first time a place is seen. Please report problems in
 [Issues](https://github.com/mpolizel/CGPS4Recomp/issues), with `launcher-game.log` and, if you
 can, a screenshot (F12).
 
