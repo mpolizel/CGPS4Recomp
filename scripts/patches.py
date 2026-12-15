@@ -117,11 +117,11 @@ PATCHES_DIR=Path(__file__).resolve().parent.parent/'patches'
 # Built-in patch file per game version, the app version its addresses are for and, when known, the
 # sha256 of the eboot.bin they were checked against (another build of the same version has its code
 # elsewhere: byte writes there corrupt it).
-GAMES=[# Concrete Genie (America): the base game and its 01.07 update (the update PKG unpacked
-       # beside the game as CUSA11834-UPDATE, run.py), each the analysed eboot only.
-       ({'CUSA11834'},PATCHES_DIR/'ConcreteGenie.xml','01.00',
+GAMES=[# Concrete Genie (America, and Europe with the same 01.00 eboot): the base game and its 01.07
+       # update (unpacked beside the game as <TITLE_ID>-UPDATE, run.py), each the analysed eboot only.
+       ({'CUSA11834','CUSA11875'},PATCHES_DIR/'ConcreteGenie.xml','01.00',
         '2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79'),
-       ({'CUSA11834'},PATCHES_DIR/'ConcreteGenie.xml','01.07',
+       ({'CUSA11834','CUSA11875'},PATCHES_DIR/'ConcreteGenie.xml','01.07',
         '06f143de47f23a3ba0506e642148e2a553465bcf1e604d986ba246e5fb133e51')]
 DMEM_RETAIL_MB=5056  # runtime_memory.c POOL_SIZE default
 

@@ -46,7 +46,8 @@ CONCRETE_GENIE = {
          'translucency_contexts_slot': 0x60d2d68},
     ),
 }
-CONCRETE_GENIE_IDS = ('CUSA11834',)
+# America and Europe: the same eboot.bin and paks (01.00 compared byte by byte).
+CONCRETE_GENIE_IDS = ('CUSA11834', 'CUSA11875')
 
 PROFILES = {
     **{title: CONCRETE_GENIE for title in CONCRETE_GENIE_IDS},

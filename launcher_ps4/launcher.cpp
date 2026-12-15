@@ -650,9 +650,11 @@ static std::wstring issue_text(const std::vector<std::wstring>& i)
         return T(L"The package could not be opened: the file is damaged, or it is a kind of PKG this launcher cannot read (for example, an encrypted one from the store).");
     if (c == L"unknown_kind") return F(T(L"\"{1}\" is not a game, an update or an add-on (package type {0})."), a(0), a(1));
     if (c == L"other_game")
-        return F(T(L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834)."), a(0), a(1));
+        return F(T(L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834 / CUSA11875)."), a(0), a(1));
     if (c == L"other_region")
-        return F(T(L"This is Concrete Genie from another region ({0}). The port was made and tested with the American version ({1}): it may not start or work correctly."), a(0), a(1));
+        return F(T(L"This is Concrete Genie from another region ({0}). The port was made and tested with the American and European versions ({1}): it may not start or work correctly."), a(0), a(1));
+    if (c == L"region_mismatch")
+        return F(T(L"This package is for the {0} version of the game, and the installed one is {1}. Updates and add-ons must be from the same region as the game."), a(0), a(1));
     if (c == L"needs_game") return T(L"Install the game's PKG first: updates and add-ons are installed over the game.");
     if (c == L"untested_version")
         return F(a(0) == L"update"

@@ -10,6 +10,7 @@ The layout the PS4-style launcher uses, under <data>/games:
   CUSA11834              the game: its PKG unpacked there, or a link to the game folder picked
   CUSA11834-UPDATE       the update, the same way (run.py: GOW3_UPDATE_DIR)
   CUSA11834-DLC/<label>  the add-on (run.py: GOW3_ADDONS_DIR)
+The European game (CUSA11875) goes into these same folders: recomplauncher.json's paths are fixed.
 Prints "progress <0-1> <text>" lines. A file that is not what its row asks for:
 "wrong-input <id> <reason>" and exit code 1. What is already in place is only checked, so a run
 after a new release (or without the copy, which RecompLauncher then leaves out) is quick.
@@ -23,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import launcher_backend as backend  # noqa: E402
 import pkg_extract  # noqa: E402
 
+SLOT = 'CUSA11834'
 ROWS = {'game': 'game', 'update': 'update', 'dlc': 'dlc'}   # input id -> package kind
 NAMES = {'game': 'the game', 'update': 'the update', 'dlc': 'the DLC'}
 
@@ -52,6 +54,8 @@ def refused_words(r):
         'damaged': 'That package can\'t be read: it is damaged, or it isn\'t a fake-signed (decrypted) package.',
         'unknown_kind': 'That package isn\'t a game, a game update or DLC.',
         'other_game': f'That is another game\'s package ({a[0]}, {a[1]}), not Concrete Genie.',
+        'region_mismatch': f'That is for the {a[0]} version of the game and yours is {a[1]}: the update and '
+                           'the DLC have to be from the same region as the game.',
         'needs_game': 'Concrete Genie itself has to be set up first.',
     }.get(r.code, r.code)
 
@@ -61,7 +65,7 @@ def check_kind(row, kind, title_id, title):
     if kind != want:
         what = {'game': 'the game itself', 'update': 'a game update', 'dlc': 'DLC'}.get(kind, 'something else')
         raise WrongInput(row, f'That is {what}, not {NAMES[row]}. Choose {NAMES[row]} for this row.')
-    if title_id != backend.TITLE_ID and backend.GAME_NAME not in str(title).lower():
+    if title_id not in backend.TITLE_IDS and backend.GAME_NAME not in str(title).lower():
         raise WrongInput(row, f'That is another game ({title or "?"}, {title_id or "?"}), not Concrete Genie.')
 
 
@@ -78,6 +82,22 @@ def clear(target):
             os.unlink(target)       # a symbolic link
     elif target.exists():
         shutil.rmtree(target)
+
+
+def other_region(games, title_id):
+    """Whether the game set up before is another region's."""
+    old = backend.read_sfo(games / SLOT).get('TITLE_ID', '')
+    return bool(old) and old != title_id
+
+
+def clear_region(games):
+    """Takes away the other region's game with its update and DLC: they don't go with the new one."""
+    dlc = games / f'{SLOT}-DLC'
+    if not is_link(dlc) and dlc.is_dir():
+        for label in list(dlc.iterdir()):
+            clear(label)
+    for name in (SLOT, f'{SLOT}-UPDATE', f'{SLOT}-DLC'):
+        clear(games / name)
 
 
 def link_folder(row, folder, target, lo, hi):
@@ -125,12 +145,18 @@ def place_folder(row, folder, games, lo, hi):
         raise WrongInput(row, 'That folder has no eboot.bin. Choose the folder your PS4 copy was dumped to.')
     info = {'kind': kind, 'title_id': sfo.get('TITLE_ID', ''), 'category': sfo.get('CATEGORY', ''),
             'content_id': sfo.get('CONTENT_ID', '')}
-    link_folder(row, folder, backend.target_of(info, games), lo, hi)
+    different = other_region(games, info['title_id'])
+    if kind == 'game' and different:
+        clear_region(games)
+    elif different:
+        raise WrongInput(row, refused_words(backend.Refused(
+            'region_mismatch', info['title_id'], backend.read_sfo(games / SLOT).get('TITLE_ID', ''))))
+    link_folder(row, folder, backend.target_of(info, games, SLOT), lo, hi)
 
 
 def place_pkg(row, pkg_path, games, lo, hi):
     try:
-        info = backend.check(pkg_path, games)
+        info = backend.check(pkg_path, games, SLOT)
     except backend.Refused as r:
         if r.code == 'no_space':
             need, free, drive = (r.args_ + ['', '', ''])[:3]
@@ -149,7 +175,9 @@ def place_pkg(row, pkg_path, games, lo, hi):
     if info['installed'] and not is_link(target):
         say(f'progress {hi:.3f} {NAMES[row].capitalize()}{version} is in place')
         return
-    if is_link(target) or (info['kind'] == 'update' and target.exists()):
+    if info['kind'] == 'game' and other_region(games, info['title_id']):
+        clear_region(games)
+    elif is_link(target) or (info['kind'] == 'update' and target.exists()):
         clear(target)   # an earlier pick: a linked folder, or another update (complete in itself)
     pkg, _ = backend.open_pkg(pkg_path)
     what = f'Unpacking {NAMES[row]}{version}'
@@ -162,7 +190,7 @@ def place_pkg(row, pkg_path, games, lo, hi):
             say(f'progress {value} {what}: {done >> 20} of {total >> 20} MB')
     say(f'progress {lo:.3f} {what}')
     pkg_extract.extract(pkg, target, progress)
-    if info['kind'] in backend.TESTED and info['title_id'] == backend.TITLE_ID:
+    if info['kind'] in backend.TESTED and info['title_id'] in backend.TITLE_IDS:
         if backend.known_build(target, info['kind'], info['app_ver']) is False:
             say(f'Note: this {info["kind"]} {info["app_ver"]} is another build than the one this port '
                 'was made with: its patches are left off.')
@@ -188,7 +216,7 @@ def main(argv):
             if not os.path.exists(path):
                 raise WrongInput(row, f'{path} isn\'t there any more. Choose it again.')
             (place_folder if os.path.isdir(path) else place_pkg)(row, path, games, lo, hi)
-        if not (games / backend.TITLE_ID / 'eboot.bin').is_file():
+        if not (games / SLOT / 'eboot.bin').is_file():
             # Run without the copy (RecompLauncher's keeps_copy) and nothing kept: it's needed again.
             raise WrongInput('game', 'The game set up before is gone (a linked folder that was moved or '
                                      'deleted?). Choose your copy of Concrete Genie again.')

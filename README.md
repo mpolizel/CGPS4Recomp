@@ -1,6 +1,6 @@
 # Concrete Genie Recomp
 
-A native PC port of **Concrete Genie** (PlayStation 4, CUSA11834) for Windows 10 and 11, with its
+A native PC port of **Concrete Genie** (PlayStation 4, CUSA11834 and CUSA11875) for Windows 10 and 11, with its
 graphics on the [shadPS4](https://github.com/shadps4-emu/shadPS4) video core.
 
 <a href="https://recomplauncher.com/game/cgps4recomp"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
@@ -10,8 +10,8 @@ Concrete Genie is an action-adventure video game developed by Pixelopus and publ
 _Description from [Wikipedia](https://en.wikipedia.org/wiki/Concrete_Genie), CC BY-SA 4.0._
 
 > **You must legally own a copy of the game.** No game data is distributed with this project, in
-> the repository or in any release. You need your own Concrete Genie (CUSA11834) as PS4 packages
-> (.pkg): the game, and optionally its 01.07 update and add-ons.
+> the repository or in any release. You need your own Concrete Genie (CUSA11834 American or CUSA11875
+> European) as PS4 packages (.pkg): the game, and optionally its 01.07 update and add-ons.
 
 > [!IMPORTANT]
 > **The VR version is not available yet.** This port plays the main game on a regular screen.

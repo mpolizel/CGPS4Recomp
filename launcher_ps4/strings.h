@@ -393,18 +393,24 @@ static const std::map<std::wstring, Translation> kStrings = {
     L"\"{1}\" no es un juego, una actualización ni un contenido adicional (tipo de paquete {0}).",
     L"« {1} » n'est ni un jeu, ni une mise à jour, ni un contenu additionnel (type de paquet {0}).",
     L"\"{1}\" não é um jogo, uma atualização nem um conteúdo adicional (tipo de pacote {0})."}},
-{L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834).", {
-    L"此软件包属于另一款游戏：{0}（{1}）。此启动器只安装 Concrete Genie（CUSA11834）。",
-    L"यह पैकेज किसी दूसरे गेम का है: {0} ({1})। यह लॉन्चर केवल Concrete Genie (CUSA11834) इंस्टॉल करता है।",
-    L"Este paquete es de otro juego: {0} ({1}). Este launcher solo instala Concrete Genie (CUSA11834).",
-    L"Ce paquet est celui d'un autre jeu : {0} ({1}). Ce lanceur n'installe que Concrete Genie (CUSA11834).",
-    L"Este pacote é de outro jogo: {0} ({1}). Este launcher só instala o Concrete Genie (CUSA11834)."}},
-{L"This is Concrete Genie from another region ({0}). The port was made and tested with the American version ({1}): it may not start or work correctly.", {
-    L"这是其他地区版本的 Concrete Genie（{0}）。本移植版基于美版（{1}）制作和测试：可能无法启动或正常运行。",
-    L"यह किसी दूसरे क्षेत्र का Concrete Genie है ({0})। पोर्ट अमेरिकी संस्करण ({1}) के साथ बनाया और परखा गया है: हो सकता है यह शुरू न हो या ठीक से न चले।",
-    L"Es Concrete Genie de otra región ({0}). El port se hizo y probó con la versión americana ({1}): puede no iniciar o no funcionar bien.",
-    L"C'est Concrete Genie d'une autre région ({0}). Le portage a été fait et testé avec la version américaine ({1}) : il peut ne pas démarrer ou mal fonctionner.",
-    L"Este é o Concrete Genie de outra região ({0}). O port foi feito e testado com a versão americana ({1}): pode não iniciar ou não funcionar direito."}},
+{L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834 / CUSA11875).", {
+    L"此软件包属于另一款游戏：{0}（{1}）。此启动器只安装 Concrete Genie（CUSA11834 / CUSA11875）。",
+    L"यह पैकेज किसी दूसरे गेम का है: {0} ({1})। यह लॉन्चर केवल Concrete Genie (CUSA11834 / CUSA11875) इंस्टॉल करता है।",
+    L"Este paquete es de otro juego: {0} ({1}). Este launcher solo instala Concrete Genie (CUSA11834 / CUSA11875).",
+    L"Ce paquet est celui d'un autre jeu : {0} ({1}). Ce lanceur n'installe que Concrete Genie (CUSA11834 / CUSA11875).",
+    L"Este pacote é de outro jogo: {0} ({1}). Este launcher só instala o Concrete Genie (CUSA11834 / CUSA11875)."}},
+{L"This is Concrete Genie from another region ({0}). The port was made and tested with the American and European versions ({1}): it may not start or work correctly.", {
+    L"这是其他地区版本的 Concrete Genie（{0}）。本移植版基于美版和欧版（{1}）制作和测试：可能无法启动或正常运行。",
+    L"यह किसी दूसरे क्षेत्र का Concrete Genie है ({0})। पोर्ट अमेरिकी और यूरोपीय संस्करणों ({1}) के साथ बनाया और परखा गया है: हो सकता है यह शुरू न हो या ठीक से न चले।",
+    L"Es Concrete Genie de otra región ({0}). El port se hizo y probó con las versiones americana y europea ({1}): puede no iniciar o no funcionar bien.",
+    L"C'est Concrete Genie d'une autre région ({0}). Le portage a été fait et testé avec les versions américaine et européenne ({1}) : il peut ne pas démarrer ou mal fonctionner.",
+    L"Este é o Concrete Genie de outra região ({0}). O port foi feito e testado com as versões americana e europeia ({1}): pode não iniciar ou não funcionar direito."}},
+{L"This package is for the {0} version of the game, and the installed one is {1}. Updates and add-ons must be from the same region as the game.", {
+    L"此软件包适用于游戏的 {0} 版本，而已安装的是 {1}。更新和附加内容必须与游戏属于同一地区。",
+    L"यह पैकेज गेम के {0} संस्करण के लिए है, और इंस्टॉल किया हुआ {1} है। अपडेट और ऐड-ऑन उसी क्षेत्र के होने चाहिए जिसका गेम है।",
+    L"Este paquete es para la versión {0} del juego y la instalada es {1}. Las actualizaciones y los complementos deben ser de la misma región que el juego.",
+    L"Ce paquet est pour la version {0} du jeu, et celle installée est {1}. Les mises à jour et les extensions doivent être de la même région que le jeu.",
+    L"Este pacote é da versão {0} do jogo, e a instalada é {1}. Atualizações e conteúdos adicionais precisam ser da mesma região do jogo."}},
 {L"Install the game's PKG first: updates and add-ons are installed over the game.", {
     L"请先安装游戏的 PKG：更新和附加内容需要安装在游戏之上。",
     L"पहले गेम का PKG इंस्टॉल करें: अपडेट और ऐड-ऑन गेम के ऊपर इंस्टॉल होते हैं।",

@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Concrete Genie (CUSA11834) patches for this port (shadPS4 XML format; addresses are PS4
+<!-- Concrete Genie (CUSA11834, CUSA11875) patches for this port (shadPS4 XML format; addresses are PS4
      virtual addresses, eboot base 0x400000). Checked against eboot.bin sha256
      2bbe1400a9bcde30712079700453b70ff3bc902aca629e382499eb9098c40e79 (01.00) and the 01.07
      update's eboot, see scripts/patches.py. -->
 <Patch>
     <TitleID>
         <ID>CUSA11834</ID>
+        <ID>CUSA11875</ID>
     </TitleID>
     <!-- UE4's PS4 memory manager gives render targets a buddy-allocated pool at 0x4000000000:
          128 MB on a base PS4, 256 MB on a PS4 Pro. A function-local static (flag 0x5eca9a0,

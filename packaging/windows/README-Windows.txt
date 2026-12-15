@@ -1,8 +1,8 @@
 Concrete Genie (PS4) for PC - CGPS4Recomp
 =========================================
 
-No game files are included. You need your own copy of Concrete Genie (PS4, CUSA11834) as .pkg
-files: the game, and optionally its 01.07 update and add-ons.
+No game files are included. You need your own copy of Concrete Genie (PS4: CUSA11834,
+America, or CUSA11875, Europe) as .pkg files: the game, and optionally its 01.07 update and add-ons.
 
 You need
 - Windows 10 or 11, 64-bit.
