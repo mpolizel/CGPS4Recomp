@@ -382,8 +382,13 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
             return !instance.IsFragmentShaderBarycentricSupported() &&
                    instance.GetDriverID() == vk::DriverId::eNvidiaProprietary;
         }(),
-        .needs_lds_barriers = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary ||
-                              instance.GetDriverID() == vk::DriverId::eMesaKosmickrisp,
+        // gow3: every driver (upstream: NVIDIA and KosmicKrisp only). The guest compiler dropped these
+        // barriers because its 64-thread groups are one hardware wave; SPIR-V gives no such
+        // guarantee, whatever the subgroup size. GOW3_LDS_BARRIERS=0/1 overrides.
+        .needs_lds_barriers = [] {
+            const char* env = std::getenv("GOW3_LDS_BARRIERS");
+            return !(env && env[0] == '0');
+        }(),
         .needs_buffer_offsets = instance.StorageMinAlignment() > 4,
         .needs_unorm_fixup = instance.GetDriverID() == vk::DriverId::eMesaKosmickrisp,
         .needs_clip_distance_emulation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary,
@@ -665,8 +670,22 @@ static bool OneTimeSync() {
     return on;
 }
 
-bool PipelineCache::AsyncCompilation() const {
-    return compiler && !(one_time_flips && OneTimeSync()) &&
+// The captures render cubemap faces (64x64 to 256x256). The window opens when a level loads, and
+// the level's own draws compile in the background in it as anywhere else: built on the spot too,
+// they were 700 of 940 pipelines and held the GPU thread for 4 s, or on a busy processor for
+// longer than the 30 s after which the game gives up on its render thread and closes.
+static bool IsCaptureDraw(const AmdGpu::Regs& regs) {
+    static const float limit = [] {
+        const char* env = std::getenv("GOW3_ONE_TIME_SIZE"); // 0: every draw, as before
+        const int value = env && *env ? std::atoi(env) : 256;
+        return value > 0 ? float(value) / 2 : 1e9f;
+    }();
+    const auto& viewport = regs.viewports[0];
+    return std::abs(viewport.xscale) <= limit && std::abs(viewport.yscale) <= limit;
+}
+
+bool PipelineCache::AsyncCompilation(const AmdGpu::Regs* regs) const {
+    return compiler && !(one_time_flips && OneTimeSync() && (!regs || IsCaptureDraw(*regs))) &&
            Gow3Settings::Get().async_shaders.load(std::memory_order_relaxed);
 }
 
@@ -684,7 +703,7 @@ void PipelineCache::OnFlip() {
 
 void PipelineCache::CountPendingDraw() {
     ++g_gow3_pending_draws;
-    one_time_skipped += one_time_flips != 0;
+    one_time_skipped += one_time_flips != 0 && IsCaptureDraw(liverpool->regs);
 }
 
 // gow3: programs whose draws run once (at level load) into targets nothing redraws. A draw
@@ -783,7 +802,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     }
     const bool sync_stage = std::ranges::any_of(
         sel.infos, [](const Shader::Info* info) { return info && MustCompileSync(info->pgm_hash); });
-    if (AsyncCompilation() && !sel.regs->stage_enable.hs_en && !EmulatorSettings.IsShaderCollect() &&
+    if (AsyncCompilation(sel.regs) && !sel.regs->stage_enable.hs_en && !EmulatorSettings.IsShaderCollect() &&
         !sync_stage) {
         const auto found = graphics_pipelines.find(sel.graphics_key);
         if (found != graphics_pipelines.end()) {
@@ -1281,7 +1300,7 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     }
 
     auto it_pgm = program_cache.find(params.hash); // this thread is the only writer
-    const bool compile_async = AsyncCompilation() && hw_stage != HwStage::Compute &&
+    const bool compile_async = AsyncCompilation(sel.regs) && hw_stage != HwStage::Compute &&
                                !sel.regs->stage_enable.hs_en &&
                                !EmulatorSettings.IsShaderCollect() &&
                                !MustCompileSync(params.hash);

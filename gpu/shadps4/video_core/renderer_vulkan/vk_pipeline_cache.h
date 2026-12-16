@@ -176,8 +176,9 @@ public:
     }
 
     /// gow3 (GPU command thread): a render that happens only once starts here (a sky light or
-    /// reflection capture): until a few flips later no draw is skipped while its pipeline
-    /// compiles in the background, the pipelines are built on the spot.
+    /// reflection capture): until a few flips later no draw into a small viewport
+    /// (a cubemap face) is skipped while its pipeline compiles in the background: those
+    /// pipelines are built on the spot.
     void BeginOneTimeRender();
     void OnFlip();
 
@@ -197,7 +198,8 @@ private:
     bool MergeWarmStage(WarmStage& stage);
     void PumpWarmUp();
     void StopWarmUp();
-    bool AsyncCompilation() const;
+    /// regs: the draw's, for the one-time render window (BeginOneTimeRender).
+    bool AsyncCompilation(const AmdGpu::Regs* regs) const;
     void CountPendingDraw();
     bool RefreshGraphicsKey(PipelineSelection& sel);
     bool RefreshGraphicsStages(PipelineSelection& sel);

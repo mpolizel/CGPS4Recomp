@@ -2925,7 +2925,36 @@ void Rasterizer::BindTextures(const Shader::Info& stage, const PreparedStage* pr
             // The image is either bound as storage in a separate descriptor or bound as render
             // target in feedback loop. Depth images are excluded because they can't be bound as
             // storage and feedback loop doesn't make sense for them
-            if ((binding.force_general || binding.is_target) && !image.info.props.is_depth) {
+            // gow3 GOW3_MIP_LAYOUTS (default on; 0: as upstream): a pass that builds a mip chain
+            // samples one level and renders to another one (UE4's hierarchical Z and reflection
+            // cubemaps). That is no feedback loop: each level gets its own layout, instead of the
+            // whole image in the feedback loop layout, or in GENERAL without that extension (AMD).
+            static const bool mip_layouts = [] {
+                const char* env = std::getenv("GOW3_MIP_LAYOUTS");
+                return !(env && env[0] == '0');
+            }();
+            bool separate_levels = false;
+            if (binding.is_target && !image.info.props.is_depth) {
+                separate_levels = mip_layouts && !binding.force_general && !binding.feedback &&
+                                  !image.info.props.is_volume &&
+                                  stage.sw_stage == Shader::SwStage::Fragment &&
+                                  std::ranges::none_of(image_bindings, [&](const auto& other) {
+                                      return other.first == image_id &&
+                                             RendersTo(image_id, other.second->view_info.range);
+                                  });
+                image.binding.feedback = !separate_levels;
+                static std::atomic<u32> logged{0};
+                if (const u32 bit = separate_levels ? 1u : 2u;
+                    !(logged.load(std::memory_order_relaxed) & bit) && !(logged.fetch_or(bit) & bit)) {
+                    std::printf(separate_levels
+                                    ? "GPU: mip chains: each level in its own layout\n"
+                                    : "GPU: feedback loop: shader %#llx reads the %ux%u image it renders to\n",
+                                (unsigned long long)stage.pgm_hash, image.info.size.width,
+                                image.info.size.height);
+                }
+            }
+            if ((binding.force_general || binding.is_target) && !separate_levels &&
+                !image.info.props.is_depth) {
                 if (instance.IsAttachmentFeedbackLoopLayoutSupported() && image.binding.is_target) {
                     barrier |= runtime.Transit(
                         &image, vk::ImageLayout::eAttachmentFeedbackLoopOptimalEXT,
@@ -3551,6 +3580,21 @@ RenderState Rasterizer::BeginRendering(const GraphicsPipeline* pipeline) {
     return state;
 }
 
+bool Rasterizer::RendersTo(VideoCore::ImageId image_id,
+                           const VideoCore::SubresourceRange& range) const {
+    const auto overlaps = [](u32 a, u32 a_count, u32 b, u32 b_count) {
+        return a < b + b_count && b < a + a_count;
+    };
+    return std::ranges::any_of(cb_descs, [&](const auto& target) {
+        const auto& other = target.second.view_info.range;
+        return target.first == image_id &&
+               overlaps(range.base.level, range.extent.levels, other.base.level,
+                        other.extent.levels) &&
+               overlaps(range.base.layer, range.extent.layers, other.base.layer,
+                        other.extent.layers);
+    });
+}
+
 RenderState Rasterizer::BeginRenderingFull(const GraphicsPipeline* pipeline) {
     attachment_feedback_loop = false;
     using VulkanUpscalerTarget = TemporalUpscaler::Target;
@@ -3666,7 +3710,7 @@ RenderState Rasterizer::BeginRenderingFull(const GraphicsPipeline* pipeline) {
 
         if (reduced) {
             // The native image is resolved lazily when a shader/copy actually reads it.
-        } else if (image->binding.is_bound) {
+        } else if (image->binding.is_bound && image->binding.feedback) {
             ASSERT_MSG(!image->binding.force_general,
                        "Having image both as storage and render target is unsupported");
             runtime.FlushBarriers();

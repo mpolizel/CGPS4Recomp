@@ -14,8 +14,44 @@ typedef struct { int type; } GuestAttr;
 /* The guest's own libc (libc.prx, linked natively) touches fields of the FreeBSD struct
  * pthread_mutex behind a handle (m_flags/m_count at +0x20..): the handle has that struct's size,
  * zeroed, or those writes land in the next heap block (it corrupted winpthreads' mutex object). */
-typedef struct { pthread_mutex_t native; uint32_t magic; uint8_t guest_view[0x80 - 16]; } GuestMutex;
+/* owner: the holding thread's system id, for the hang report only. */
+typedef struct { pthread_mutex_t native; uint32_t magic; uint32_t owner; uint8_t guest_view[0x80 - 16]; } GuestMutex;
 #define MUTEX_MAGIC 0x4d757458u
+#ifdef _WIN32
+#define SELF_ID() ((uint32_t)GetCurrentThreadId())
+#else
+#define SELF_ID() 1u
+#endif
+#define SET_OWNER(m, id) __atomic_store_n(&(m)->owner, (id), __ATOMIC_RELAXED)
+/* Who waits for which mutex right now (contended locks only), for the hang report. */
+static struct MutexWait { uint32_t thread; GuestMutex **mutex; } mutex_waits[256];
+static struct MutexWait *wait_begin(GuestMutex **mutex) {
+    const uint32_t self = SELF_ID();
+    for (unsigned i = 0; i < 256; ++i) {
+        struct MutexWait *w = &mutex_waits[(self / 4 + i) & 255];
+        uint32_t empty = 0;
+        if (__atomic_compare_exchange_n(&w->thread, &empty, self, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&w->mutex, mutex, __ATOMIC_RELEASE);
+            return w;
+        }
+    }
+    return NULL;
+}
+static void wait_end(struct MutexWait *w) {
+    if (!w) return;
+    __atomic_store_n(&w->mutex, NULL, __ATOMIC_RELAXED);
+    __atomic_store_n(&w->thread, 0, __ATOMIC_RELEASE);
+}
+void runtime_mutex_wait_report(FILE *out) {
+    for (unsigned i = 0; i < 256; ++i) {
+        const uint32_t thread = __atomic_load_n(&mutex_waits[i].thread, __ATOMIC_ACQUIRE);
+        GuestMutex **at = __atomic_load_n(&mutex_waits[i].mutex, __ATOMIC_ACQUIRE);
+        GuestMutex *m = thread && at ? *at : NULL;
+        if ((uintptr_t)m >= 0x10000)
+            fprintf(out, "  thread %u waits for mutex %p, last held by thread %u\n", thread, (void *)at,
+                    __atomic_load_n(&m->owner, __ATOMIC_RELAXED));
+    }
+}
 static size_t created, locks, unlocks;
 static int32_t orbis_error(int e) {
     if (!e) return 0;
@@ -94,8 +130,15 @@ static int32_t ensure_mutex(GuestMutex **mutex) {
 static int32_t mutex_lock_impl(GuestMutex **mutex) {
     int32_t e = ensure_mutex(mutex);
     if (e) return e;
-    e = orbis_error(pthread_mutex_lock(&(*mutex)->native));
-    if (!e) ++locks;
+    GuestMutex *m = *mutex;
+    int native = pthread_mutex_trylock(&m->native);
+    if (native == EBUSY) {
+        struct MutexWait *w = wait_begin(mutex);
+        native = pthread_mutex_lock(&m->native);
+        wait_end(w);
+    }
+    e = orbis_error(native);
+    if (!e) { SET_OWNER(m, SELF_ID()); ++locks; }
     return e;
 }
 /* GOW3_WAIT_SITES: each export the guest calls measures, so its return address is the call site. */
@@ -109,7 +152,7 @@ static ABI int32_t mutex_trylock(GuestMutex **mutex) {
     int32_t e = ensure_mutex(mutex);
     if (e) return e;
     e = orbis_error(pthread_mutex_trylock(&(*mutex)->native));
-    if (!e) ++locks;
+    if (!e) { SET_OWNER(*mutex, SELF_ID()); ++locks; }
     return e;
 }
 static ABI int32_t mutex_unlock(GuestMutex **mutex) {
@@ -160,7 +203,7 @@ static ABI int32_t mutex_timedlock(GuestMutex **mutex, uint32_t usec) {
     struct timespec end;
     if (deadline_after(&end, usec)) return orbis_error(EINVAL);
     e = timed_error(pthread_mutex_timedlock(&(*mutex)->native, &end));
-    if (!e) ++locks;
+    if (!e) { SET_OWNER(*mutex, SELF_ID()); ++locks; }
     return e;
 }
 /* Condition variables: opaque handles over host pthread_cond (CLOCK_REALTIME,
@@ -231,10 +274,16 @@ static int futex_cond_wait(GuestCond *c, GuestMutex *m, const struct timespec *e
         if (left <= 0) return ETIMEDOUT;
         ms = (DWORD)((left + 999999) / 1000000);
     }
+    SET_OWNER(m, 0);
     pthread_mutex_unlock(&m->native);
     BOOL woke = WaitOnAddress((volatile VOID *)&c->seq, &seen, sizeof(seen), ms);
     DWORD error = woke ? 0 : GetLastError();
-    pthread_mutex_lock(&m->native);
+    if (pthread_mutex_trylock(&m->native)) {
+        struct MutexWait *w = wait_begin(&m);
+        pthread_mutex_lock(&m->native);
+        wait_end(w);
+    }
+    SET_OWNER(m, SELF_ID());
     if (!woke && error == ERROR_TIMEOUT && end) {
         struct timespec now;
         clock_gettime(CLOCK_REALTIME, &now);

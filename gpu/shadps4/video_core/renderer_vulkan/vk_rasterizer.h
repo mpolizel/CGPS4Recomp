@@ -663,6 +663,8 @@ private:
     boost::container::static_vector<ImageDescCacheEntry*, Shader::NUM_IMAGES> image_binding_entries;
     bool fault_process_pending{};
     bool attachment_feedback_loop{};
+    /// gow3: whether the draw's attachments of this image overlap the subresources in `range`.
+    bool RendersTo(VideoCore::ImageId image_id, const VideoCore::SubresourceRange& range) const;
     bool needs_barrier{};
     // gow3: two-stage draw pipeline (stage B state; the thread is the last member so it
     // stops first).

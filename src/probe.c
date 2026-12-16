@@ -17,6 +17,7 @@
 #endif
 #ifdef _WIN32
 #include <windows.h>
+#include <tlhelp32.h>
 #include <dbghelp.h>
 #include <io.h>
 #else
@@ -195,11 +196,81 @@ static void write_crash_dump(EXCEPTION_POINTERS *info) {
     CloseHandle(file);
     DeleteFileA(path);
 }
+/* Where every other thread is (a hang ends in the guest's own error, on a thread that only waited):
+ * its instruction, the port's return addresses near the top of its stack ("port"), and the guest
+ * call chain ("game": return addresses right above a saved rbp). Each thread is suspended only
+ * for the copy of its context and stack: nothing may allocate or print meanwhile. */
+typedef struct { char name[40]; DWORD id; CONTEXT context; size_t words; uintptr_t stack[8192]; } ThreadShot;
+static int shoot_thread(ThreadShot *shot, DWORD id) {
+    typedef HRESULT (WINAPI *GetDescription)(HANDLE, PWSTR *);
+    GetDescription get_description=(GetDescription)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"),"GetThreadDescription");
+    HANDLE thread=OpenThread(THREAD_SUSPEND_RESUME|THREAD_GET_CONTEXT|THREAD_QUERY_INFORMATION,FALSE,id);
+    if (!thread) return 0;
+    PWSTR name=NULL;
+    shot->id=id; shot->name[0]=0; shot->words=0;
+    if (get_description && SUCCEEDED(get_description(thread,&name)) && name) {
+        snprintf(shot->name,sizeof(shot->name),"%ls",name);
+        LocalFree(name);
+    }
+    int ok=0;
+    if (SuspendThread(thread)!=(DWORD)-1) {
+        shot->context.ContextFlags=CONTEXT_CONTROL|CONTEXT_INTEGER;
+        if (GetThreadContext(thread,&shot->context)) {
+            ok=1;
+            /* The committed stack ends somewhere above rsp: page by page. */
+            uintptr_t from=(uintptr_t)shot->context.Rsp&~(uintptr_t)7;
+            while (shot->words<8192) {
+                size_t part=(4096-((from+shot->words*8)&4095))/8;
+                SIZE_T got=0;
+                if (part>8192-shot->words) part=8192-shot->words;
+                if (!ReadProcessMemory(GetCurrentProcess(),(void *)(from+shot->words*8),shot->stack+shot->words,part*8,&got) || got!=part*8) break;
+                shot->words+=part;
+            }
+        }
+        ResumeThread(thread);
+    }
+    CloseHandle(thread);
+    return ok;
+}
+static void print_thread(const ThreadShot *shot, int depth) {
+    char where[MAX_PATH+64];
+    const uintptr_t self=(uintptr_t)GetModuleHandleA(NULL), from=(uintptr_t)shot->context.Rsp&~(uintptr_t)7;
+    const uintptr_t self_size=((IMAGE_NT_HEADERS *)(self+((IMAGE_DOS_HEADER *)self)->e_lfanew))->OptionalHeader.SizeOfImage;
+    describe_address(where,sizeof(where),(uintptr_t)shot->context.Rip);
+    fprintf(stderr,"  %s %lu: %s",shot->name[0] ? shot->name : "?",shot->id,where);
+    int port=0, game=0;
+    for (size_t i=0;i<shot->words && i<192 && port<5;++i)
+        if (shot->stack[i]-self<self_size) fprintf(stderr,"%s%" PRIxPTR,port++ ? "<" : " | port ",shot->stack[i]-self);
+    for (size_t i=1;i<shot->words && game<depth;++i) {
+        const uintptr_t at=from+i*8, saved=shot->stack[i-1];
+        if (image && shot->stack[i]-(uintptr_t)image<0x20000000 && saved>=at+8 && saved-at<0x10000)
+            fprintf(stderr,"%s%" PRIxPTR,game++ ? "<" : " | game ",shot->stack[i]-(uintptr_t)image);
+    }
+    fputc('\n',stderr);
+}
+void runtime_mutex_wait_report(FILE *out);
+static void report_threads(int brief) {
+    static ThreadShot shot;
+    HANDLE snapshot=CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD,0);
+    if (snapshot==INVALID_HANDLE_VALUE) return;
+    fputs(brief ? "Rendering threads:\n" : "Threads:\n",stderr);
+    THREADENTRY32 entry={.dwSize=sizeof(entry)};
+    for (BOOL more=Thread32First(snapshot,&entry); more; more=Thread32Next(snapshot,&entry)) {
+        if (entry.th32OwnerProcessID!=GetCurrentProcessId() || entry.th32ThreadID==GetCurrentThreadId() ||
+            !shoot_thread(&shot,entry.th32ThreadID)) continue;
+        if (brief && strncmp(shot.name,"RenderThread",12) && strncmp(shot.name,"RHIThread",9) &&
+            strcmp(shot.name,"shadPS4:GpuCommandProcessor")) continue;
+        print_thread(&shot,brief ? 8 : 16);
+    }
+    CloseHandle(snapshot);
+    runtime_mutex_wait_report(stderr);
+}
 static int fatal_reported;
 static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     if (__atomic_exchange_n(&fatal_reported,1,__ATOMIC_ACQ_REL)) { Sleep(INFINITE); }
     const EXCEPTION_RECORD *record=info->ExceptionRecord;
     const CONTEXT *c=info->ContextRecord;
+    report_threads(0);
     char where[MAX_PATH+64];
     describe_address(where,sizeof(where),(uintptr_t)c->Rip);
     if (record->ExceptionCode==EXCEPTION_ACCESS_VIOLATION && record->NumberParameters>=2)
@@ -254,6 +325,7 @@ static LONG fatal_exception(EXCEPTION_POINTERS *info) {
     }
     fflush(NULL);
     write_crash_dump(info);
+    report_threads(1); /* last: an issue report carries only the end of the log */
     fflush(NULL);
     TerminateProcess(GetCurrentProcess(),3);
     return EXCEPTION_CONTINUE_SEARCH;
@@ -952,6 +1024,13 @@ int main(int argc, char **argv) {
     unsigned char *sse4a_stubs = allocate(page_size);
     runtime_sse4a_install(image, size, sse4a_stubs, page_size);
     protect(sse4a_stubs, page_size, 5);
+#ifdef _WIN32
+    /* Windows overwrites the area below rsp when a guest store faults (gow3_red_zone.cpp). */
+    extern void gow3_protect_red_zone(unsigned char *image, size_t size, unsigned char *stubs, size_t stub_size);
+    unsigned char *red_zone_stubs = allocate(0x20000);
+    gow3_protect_red_zone(image, size, red_zone_stubs, 0x20000);
+    protect(red_zone_stubs, 0x20000, 5);
+#endif
     unsigned char *camera_stubs = allocate(page_size);
     runtime_camera_install(image, size, camera_stubs);
     protect(camera_stubs, page_size, 5);

@@ -151,6 +151,7 @@ public:
         u32 is_target : 1;
         u32 needs_rebind : 1;
         u32 force_general : 1;
+        u32 feedback : 1; ///< gow3: the draw samples a level or layer it also renders to
     } binding{};
     struct {
         u32 texture : 1;
