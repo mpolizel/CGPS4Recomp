@@ -178,6 +178,40 @@
       "when": { "pad_stick_gyro": "mouse" }
     },
     {
+      "id": "language", "label": "Language", "group": "Game",
+      "help": "The game's text, subtitles and voices. Voices exist in English, Spanish, Portuguese, French, Italian, German, Dutch, Polish, Russian, Czech, Arabic and Japanese; the other languages have English voices.",
+      "choices": [
+        { "label": "Čeština", "set": { "language": "cs" } },
+        { "label": "Dansk", "set": { "language": "da" } },
+        { "label": "Deutsch", "set": { "language": "de" } },
+        { "label": "English (US)", "set": { "language": "en-US" } },
+        { "label": "English (UK)", "set": { "language": "en-GB" } },
+        { "label": "Español (España)", "set": { "language": "es" } },
+        { "label": "Español (Latinoamérica)", "set": { "language": "es-419" } },
+        { "label": "Français", "set": { "language": "fr" } },
+        { "label": "Italiano", "set": { "language": "it" } },
+        { "label": "Magyar", "set": { "language": "hu" } },
+        { "label": "Nederlands", "set": { "language": "nl" } },
+        { "label": "Norsk", "set": { "language": "no" } },
+        { "label": "Polski", "set": { "language": "pl" } },
+        { "label": "Português (Brasil)", "set": { "language": "pt-BR" } },
+        { "label": "Português (Portugal)", "set": { "language": "pt" } },
+        { "label": "Română", "set": { "language": "ro" } },
+        { "label": "Suomi", "set": { "language": "fi" } },
+        { "label": "Svenska", "set": { "language": "sv" } },
+        { "label": "Türkçe", "set": { "language": "tr" } },
+        { "label": "Ελληνικά", "set": { "language": "el" } },
+        { "label": "Русский", "set": { "language": "ru" } },
+        { "label": "العربية", "set": { "language": "ar" } },
+        { "label": "ไทย", "set": { "language": "th" } },
+        { "label": "한국어", "set": { "language": "ko" } },
+        { "label": "日本語", "set": { "language": "ja" } },
+        { "label": "简体中文", "set": { "language": "zh-Hans" } },
+        { "label": "繁體中文", "set": { "language": "zh-Hant" } }
+      ],
+      "defaults": { "language": "en-US" }
+    },
+    {
       "id": "game_update", "label": "Game version", "group": "Game",
       "help": "With the update set up, the game can start in the updated or the original version.",
       "choices": [

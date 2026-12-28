@@ -1,5 +1,6 @@
 """The launcher's languages: each table has every text the launcher shows, with the same {0}, {1}
 and line breaks, and the list is the one the game takes (scripts/game_language.py)."""
+import json
 import re
 import sys
 import unittest
@@ -38,6 +39,9 @@ class LauncherStrings(unittest.TestCase):
         codes = re.findall(r'^    \{L"([^"]+)", L"', source, re.M)
         self.assertEqual(sorted(codes), sorted(game_language.CODES))
         self.assertEqual(len(set(codes)), 27)
+        settings = json.loads((ROOT / 'recomplauncher.json').read_text(encoding='utf-8'))['settings']
+        choices = next(s for s in settings if s['id'] == 'language')['choices']
+        self.assertEqual([c['set']['language'] for c in choices], codes)
 
 
 class Region(unittest.TestCase):
