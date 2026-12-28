@@ -126,6 +126,23 @@ static const wchar_t* g_locale = L"en-us";
 static bool g_lang_chosen = false;
 
 
+// Windows' own language among the menus' ones: where the first start's list begins.
+static int windows_language()
+{
+    wchar_t name[LOCALE_NAME_MAX_LENGTH] = L"";
+    LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), name, LOCALE_NAME_MAX_LENGTH, 0);
+    std::wstring w = name;
+    for (auto& c : w) c = towlower(c);
+    if (w == L"zh-hk" || w == L"zh-mo") w = L"zh-tw";
+    for (int i = 0; i < LANG_COUNT; ++i)
+        if (w == kLangs[i].locale) return i;
+    std::wstring base = w.substr(0, w.find(L'-'));
+    if (base == L"es") return find_language(L"es-419");
+    for (int i = 0; i < LANG_COUNT; ++i)
+        if (base == std::wstring(kLangs[i].locale).substr(0, base.size()) && base.size() > 1) return i;
+    return find_language(L"en-US");
+}
+
 // The game's settings file: key=value lines (run.py and the runtime read it). Edits keep the
 // other lines and comments as they are.
 static std::map<std::wstring, std::wstring> g_cfg;
@@ -2255,6 +2272,7 @@ static void draw_toast()
 
 // First start: the language, each name in its own language; the title follows the focus.
 static int g_lang_pick = g_lang;
+static bool g_only_language = false;   // --language: asks, saves and closes (run.py)
 static void draw_language(float t)
 {
     draw_ambient(t, 1);
@@ -2426,6 +2444,7 @@ static void on_key(Key k)
             set_language(g_lang_pick, false);   // a preview: the title in the focused language
         } else if (k == K_OK) {
             set_language(g_lang_pick, true);
+            if (g_only_language) { PostMessageW(g_hwnd, WM_CLOSE, 0, 0); return; }
             g_mode = Mode::Home;
             build_settings();
             offer_dlss();
@@ -2691,6 +2710,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     find_port();
+    // --language <config>: only the question, for a start without this launcher (run.py).
+    int argc = 0;
+    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv && argc > 2 && std::wstring(argv[1]) == L"--language") { g_only_language = true; g_config = argv[2]; }
     load_config();
     load_language();
     detect_system();
@@ -2700,15 +2723,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), (IUnknown**)&g_dw);
     CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_wic));
     create_formats();
-    if (!g_lang_chosen) g_mode = Mode::Language;
-    else {
+    if (!g_lang_chosen || g_only_language) {
+        if (!g_lang_chosen) set_language(windows_language(), false);
+        g_lang_pick = g_lang;
+        g_mode = Mode::Language;
+    } else {
         // A .pkg given to the launcher (dropped on its icon, "Open with"): checked as if chosen.
-        int argc = 0;
-        LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
         if (argv && argc > 1 && file_exists(argv[1])) check_package(argv[1]);
-        if (argv) LocalFree(argv);
         offer_dlss();
     }
+    if (argv) LocalFree(argv);
 
     WNDCLASSW wc = {};
     wc.lpfnWndProc = wndproc;
@@ -2727,7 +2751,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     BOOL dark = TRUE;   // a dark title bar, as the menu is
     DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
     ShowWindow(g_hwnd, show);
-    start_update_check(true);
+    if (!g_only_language) start_update_check(true);
     // A build from before an update leaves its old executable behind: removed now.
     wchar_t self[MAX_PATH];
     GetModuleFileNameW(nullptr, self, MAX_PATH);

@@ -140,6 +140,14 @@ def main():
         print('Graphics: the last restart never reached the game; previous options restored', flush=True)
     env.update(graphics_options.environment(graphics))
     ini_values = graphics_options.read_ini(env['GOW3_CONFIG'])
+    # RecompLauncher starts the game without this port's launcher and its setup cannot ask for a
+    # language: the launcher's language screen is shown alone, until one is chosen.
+    launcher = PORT / 'Concrete Genie.exe'
+    if (WINDOWS and env.get('RECOMPLAUNCHER') == '1' and not ini_values.get('language', '').strip()
+            and not env.get('GOW3_LANGUAGE') and not env.get('GOW3_LANGUAGE_ASKED') and launcher.is_file()):
+        env['GOW3_LANGUAGE_ASKED'] = '1'   # not again after "Apply and restart"
+        subprocess.run([str(launcher), '--language', str(env['GOW3_CONFIG'])], env=env)
+        ini_values = graphics_options.read_ini(env['GOW3_CONFIG'])
     for key, value in graphics_options.perf_environment(ini_values).items():
         env.setdefault(key, value)
     # Sound and controller options (the PS4-style launcher's Settings): master volume in percent,
