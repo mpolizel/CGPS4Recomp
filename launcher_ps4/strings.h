@@ -1,556 +1,100 @@
-// The launcher's text in its languages. English is the key (and the text in English); each
-// entry gives Simplified Chinese, Hindi, Spanish, French and Portuguese, in kLangs' order.
-// {0}, {1}, ... are filled in by F().
+// The launcher's text in its languages, which are the game's 27: the choice is one for both, and
+// `code` is what cgps4.ini's language= takes (scripts/game_language.py). English is the key (and
+// the text in English); each other language has its table in lang/. tests/test_launcher_strings.py
+// checks that every table has every text. {0}, {1}, ... are filled in by F().
 #pragma once
 #include <map>
 #include <string>
 
-enum Lang { LANG_EN, LANG_ZH, LANG_HI, LANG_ES, LANG_FR, LANG_PT, LANG_COUNT };
+typedef std::map<std::wstring, const wchar_t*> Strings;
+#include "lang/ar.h"
+#include "lang/cs.h"
+#include "lang/da.h"
+#include "lang/de.h"
+#include "lang/el.h"
+#include "lang/es.h"
+#include "lang/fi.h"
+#include "lang/fr.h"
+#include "lang/hu.h"
+#include "lang/it.h"
+#include "lang/ja.h"
+#include "lang/ko.h"
+#include "lang/nl.h"
+#include "lang/no.h"
+#include "lang/pl.h"
+#include "lang/pt.h"
+#include "lang/pt-BR.h"
+#include "lang/ro.h"
+#include "lang/ru.h"
+#include "lang/sv.h"
+#include "lang/th.h"
+#include "lang/tr.h"
+#include "lang/zh-Hans.h"
+#include "lang/zh-Hant.h"
 
-struct LangInfo { const wchar_t *code, *name, *locale; };
-static const LangInfo kLangs[LANG_COUNT] = {
-    {L"en", L"English", L"en-us"},
-    {L"zh", L"简体中文", L"zh-cn"},
-    {L"hi", L"हिन्दी", L"hi-in"},
-    {L"es", L"Español", L"es-es"},
-    {L"fr", L"Français", L"fr-fr"},
-    {L"pt", L"Português", L"pt-br"},
+struct LangInfo { const wchar_t *code, *name, *locale; const Strings* strings; };
+static const LangInfo kLangs[] = {
+    {L"cs", L"Čeština", L"cs-cz", &kStrings_cs},
+    {L"da", L"Dansk", L"da-dk", &kStrings_da},
+    {L"de", L"Deutsch", L"de-de", &kStrings_de},
+    {L"en-US", L"English (US)", L"en-us", nullptr},
+    {L"en-GB", L"English (UK)", L"en-gb", nullptr},
+    {L"es", L"Español (España)", L"es-es", &kStrings_es},
+    {L"es-419", L"Español (Latinoamérica)", L"es-mx", &kStrings_es},
+    {L"fr", L"Français", L"fr-fr", &kStrings_fr},
+    {L"it", L"Italiano", L"it-it", &kStrings_it},
+    {L"hu", L"Magyar", L"hu-hu", &kStrings_hu},
+    {L"nl", L"Nederlands", L"nl-nl", &kStrings_nl},
+    {L"no", L"Norsk", L"nb-no", &kStrings_no},
+    {L"pl", L"Polski", L"pl-pl", &kStrings_pl},
+    {L"pt-BR", L"Português (Brasil)", L"pt-br", &kStrings_pt_BR},
+    {L"pt", L"Português (Portugal)", L"pt-pt", &kStrings_pt},
+    {L"ro", L"Română", L"ro-ro", &kStrings_ro},
+    {L"fi", L"Suomi", L"fi-fi", &kStrings_fi},
+    {L"sv", L"Svenska", L"sv-se", &kStrings_sv},
+    {L"tr", L"Türkçe", L"tr-tr", &kStrings_tr},
+    {L"el", L"Ελληνικά", L"el-gr", &kStrings_el},
+    {L"ru", L"Русский", L"ru-ru", &kStrings_ru},
+    {L"ar", L"العربية", L"ar-sa", &kStrings_ar},
+    {L"th", L"ไทย", L"th-th", &kStrings_th},
+    {L"ko", L"한국어", L"ko-kr", &kStrings_ko},
+    {L"ja", L"日本語", L"ja-jp", &kStrings_ja},
+    {L"zh-Hans", L"简体中文", L"zh-cn", &kStrings_zh_Hans},
+    {L"zh-Hant", L"繁體中文", L"zh-tw", &kStrings_zh_Hant},
 };
+static const int LANG_COUNT = sizeof kLangs / sizeof *kLangs;
 
-struct Translation { const wchar_t* t[LANG_COUNT - 1]; };   // zh, hi, es, fr, pt
+// The language with this code, or -1; also the codes the launcher saved before 0.1.1.
+static int find_language(const std::wstring& code)
+{
+    std::wstring c = code == L"en" ? L"en-US" : code == L"zh" ? L"zh-Hans" : code;
+    for (int i = 0; i < LANG_COUNT; ++i)
+        if (c == kLangs[i].code) return i;
+    return -1;
+}
 
-static const std::map<std::wstring, Translation> kStrings = {
-// ---- settings
-{L"Requires an NVIDIA RTX graphics card (found: {0}).", {
-    L"需要 NVIDIA RTX 显卡（检测到：{0}）。",
-    L"NVIDIA RTX ग्राफ़िक्स कार्ड आवश्यक है (मिला: {0})।",
-    L"Requiere una tarjeta gráfica NVIDIA RTX (encontrada: {0}).",
-    L"Nécessite une carte graphique NVIDIA RTX (trouvée : {0}).",
-    L"Requer uma placa de vídeo NVIDIA RTX (encontrada: {0})."}},
-{L"Automatic ({0} FPS on this display)", {
-    L"自动（此显示器 {0} FPS）", L"स्वचालित (इस डिस्प्ले पर {0} FPS)", L"Automático ({0} FPS en esta pantalla)",
-    L"Automatique ({0} FPS sur cet écran)", L"Automático ({0} FPS neste monitor)"}},
-{L"Video", {L"视频", L"वीडियो", L"Vídeo", L"Vidéo", L"Vídeo"}},
-{L"Resolution, frame rate and DLSS", {
-    L"分辨率、帧率和 DLSS", L"रिज़ॉल्यूशन, फ़्रेम दर और DLSS", L"Resolución, fotogramas por segundo y DLSS",
-    L"Résolution, fréquence d'images et DLSS", L"Resolução, quadros por segundo e DLSS"}},
-{L"Display mode", {L"显示模式", L"डिस्प्ले मोड", L"Modo de pantalla", L"Mode d'affichage", L"Modo de exibição"}},
-{L"Window, borderless full screen (quick switching between programs) or exclusive full screen.", {
-    L"窗口、无边框全屏（可快速切换程序）或独占全屏。",
-    L"विंडो, बिना बॉर्डर की फ़ुल स्क्रीन (प्रोग्रामों के बीच तेज़ स्विच) या एक्सक्लूसिव फ़ुल स्क्रीन।",
-    L"Ventana, pantalla completa sin bordes (cambio rápido entre programas) o pantalla completa exclusiva.",
-    L"Fenêtre, plein écran sans bordure (passage rapide entre programmes) ou plein écran exclusif.",
-    L"Janela, tela cheia sem bordas (troca rápida entre programas) ou tela cheia exclusiva."}},
-{L"Window", {L"窗口", L"विंडो", L"Ventana", L"Fenêtre", L"Janela"}},
-{L"Borderless full screen", {L"无边框全屏", L"बिना बॉर्डर की फ़ुल स्क्रीन", L"Pantalla completa sin bordes",
-    L"Plein écran sans bordure", L"Tela cheia sem bordas"}},
-{L"Full screen", {L"全屏", L"फ़ुल स्क्रीन", L"Pantalla completa", L"Plein écran", L"Tela cheia"}},
-{L" (above the display)", {L"（高于显示器）", L" (डिस्प्ले से अधिक)", L" (por encima de la pantalla)",
-    L" (au-dessus de l'écran)", L" (acima do monitor)"}},
-{L"Resolution", {L"分辨率", L"रिज़ॉल्यूशन", L"Resolución", L"Résolution", L"Resolução"}},
-{L"The size of the game's final image. Your display: {0}. Above it, the image is scaled down on screen, with more sharpness.", {
-    L"游戏最终画面的尺寸。你的显示器：{0}。高于它时，画面会缩小显示，更加清晰。",
-    L"गेम की अंतिम छवि का आकार। आपका डिस्प्ले: {0}। इससे ऊपर छवि स्क्रीन पर छोटी होकर अधिक स्पष्ट दिखती है।",
-    L"El tamaño de la imagen final del juego. Tu pantalla: {0}. Por encima, la imagen se reduce en pantalla, con más nitidez.",
-    L"La taille de l'image finale du jeu. Votre écran : {0}. Au-delà, l'image est réduite à l'écran, plus nette.",
-    L"O tamanho da imagem final do jogo. Seu monitor: {0}. Acima dele a imagem é reduzida na tela, com mais nitidez."}},
-{L"Maximum frame rate", {L"最高帧率", L"अधिकतम फ़्रेम दर", L"Fotogramas por segundo máximos",
-    L"Fréquence d'images maximale", L"Taxa de quadros máxima"}},
-{L"The PS4 runs this game at 30 FPS. The game's engine reaches about 60. Display: {0} Hz.", {
-    L"PS4 上本游戏以 30 FPS 运行。游戏引擎最高约 60。显示器：{0} Hz。",
-    L"PS4 पर यह गेम 30 FPS पर चलता है। गेम का इंजन लगभग 60 तक पहुँचता है। डिस्प्ले: {0} Hz।",
-    L"La PS4 ejecuta este juego a 30 FPS. El motor del juego llega a unos 60. Pantalla: {0} Hz.",
-    L"La PS4 fait tourner ce jeu à 30 FPS. Le moteur du jeu atteint environ 60. Écran : {0} Hz.",
-    L"O PS4 roda este jogo a 30 FPS. O motor do jogo chega a cerca de 60. Monitor: {0} Hz."}},
-{L"30 FPS (as on the PS4)", {L"30 FPS（与 PS4 相同）", L"30 FPS (PS4 जैसा)", L"30 FPS (como en PS4)",
-    L"30 FPS (comme sur PS4)", L"30 FPS (como no PS4)"}},
-{L"Renders the game below the resolution and rebuilds the image with AI: sharper and faster.", {
-    L"以低于目标的分辨率渲染，并用 AI 重建画面：更清晰、更流畅。",
-    L"गेम को कम रिज़ॉल्यूशन पर रेंडर करके AI से छवि दोबारा बनाता है: अधिक स्पष्ट और तेज़।",
-    L"Renderiza el juego por debajo de la resolución y reconstruye la imagen con IA: más nítido y más rápido.",
-    L"Rend le jeu sous la résolution et reconstruit l'image par IA : plus net et plus rapide.",
-    L"Renderiza o jogo abaixo da resolução e reconstrói a imagem com IA: melhor nitidez e desempenho."}},
-{L"On", {L"开", L"चालू", L"Activado", L"Activé", L"Ligado"}},
-{L"Off", {L"关", L"बंद", L"Desactivado", L"Désactivé", L"Desligado"}},
-{L"on", {L"开", L"चालू", L"activado", L"activé", L"ligado"}},
-{L"off", {L"关", L"बंद", L"desactivado", L"désactivé", L"desligado"}},
-{L"DLSS quality", {L"DLSS 质量", L"DLSS गुणवत्ता", L"Calidad de DLSS", L"Qualité DLSS", L"Qualidade do DLSS"}},
-{L"How much of the resolution the game renders before DLSS. DLAA: full resolution, anti-aliasing only.", {
-    L"DLSS 之前游戏渲染的分辨率比例。DLAA：完整分辨率，仅抗锯齿。",
-    L"DLSS से पहले गेम कितना रिज़ॉल्यूशन रेंडर करता है। DLAA: पूरा रिज़ॉल्यूशन, केवल एंटी-एलियासिंग।",
-    L"Cuánta resolución renderiza el juego antes de DLSS. DLAA: resolución completa, solo suavizado.",
-    L"La part de la résolution rendue avant DLSS. DLAA : pleine résolution, anticrénelage seul.",
-    L"Quanto da resolução o jogo renderiza antes do DLSS. DLAA: resolução cheia, só a suavização."}},
-{L"Quality (67%)", {L"质量 (67%)", L"गुणवत्ता (67%)", L"Calidad (67%)", L"Qualité (67%)", L"Qualidade (67%)"}},
-{L"Balanced (58%)", {L"平衡 (58%)", L"संतुलित (58%)", L"Equilibrado (58%)", L"Équilibré (58%)", L"Equilibrado (58%)"}},
-{L"Performance (50%)", {L"性能 (50%)", L"प्रदर्शन (50%)", L"Rendimiento (50%)", L"Performance (50%)", L"Desempenho (50%)"}},
-{L"Turn DLSS on to choose its quality.", {L"开启 DLSS 后可选择质量。", L"गुणवत्ता चुनने के लिए DLSS चालू करें।",
-    L"Activa DLSS para elegir su calidad.", L"Activez DLSS pour choisir sa qualité.", L"Ligue o DLSS para escolher a qualidade."}},
-{L"Brighter lights, same colors. Works when HDR is on in the Windows display settings.", {
-    L"更亮的高光，色彩不变。需在 Windows 显示设置中开启 HDR。",
-    L"ज़्यादा चमकदार रोशनी, वही रंग। Windows की डिस्प्ले सेटिंग में HDR चालू होने पर काम करता है।",
-    L"Luces más brillantes, los mismos colores. Funciona con HDR activado en la configuración de pantalla de Windows.",
-    L"Des lumières plus vives, les mêmes couleurs. Fonctionne quand le HDR est activé dans les paramètres d'affichage de Windows.",
-    L"Luzes mais brilhantes, as mesmas cores. Funciona com o HDR ligado nas configurações de vídeo do Windows."}},
-{L"Vertical sync (VSync)", {L"垂直同步 (VSync)", L"वर्टिकल सिंक (VSync)", L"Sincronización vertical (VSync)",
-    L"Synchronisation verticale (VSync)", L"Sincronização vertical (VSync)"}},
-{L"Prevents tearing. With FreeSync/G-Sync displays it can stay on.", {
-    L"防止画面撕裂。使用 FreeSync/G-Sync 显示器时可保持开启。",
-    L"स्क्रीन टियरिंग रोकता है। FreeSync/G-Sync डिस्प्ले पर चालू रह सकता है।",
-    L"Evita el tearing. Con pantallas FreeSync/G-Sync puede quedarse activada.",
-    L"Évite le déchirement. Avec un écran FreeSync/G-Sync, elle peut rester activée.",
-    L"Evita cortes na imagem. Com monitores FreeSync/G-Sync pode ficar ligada."}},
-{L"Show FPS", {L"显示 FPS", L"FPS दिखाएँ", L"Mostrar FPS", L"Afficher les FPS", L"Mostrar FPS"}},
-{L"A frame counter in the corner of the screen.", {L"在屏幕角落显示帧数。", L"स्क्रीन के कोने में फ़्रेम काउंटर।",
-    L"Un contador de fotogramas en la esquina de la pantalla.", L"Un compteur d'images dans le coin de l'écran.",
-    L"Um contador de quadros no canto da tela."}},
-{L"Sound", {L"声音", L"ध्वनि", L"Sonido", L"Son", L"Som"}},
-{L"Volume", {L"音量", L"वॉल्यूम", L"Volumen", L"Volume", L"Volume"}},
-{L"Game sound", {L"游戏声音", L"गेम की ध्वनि", L"Sonido del juego", L"Son du jeu", L"Som do jogo"}},
-{L"Off: the game runs silently.", {L"关闭：游戏静音运行。", L"बंद: गेम बिना आवाज़ के चलता है।",
-    L"Desactivado: el juego funciona en silencio.", L"Désactivé : le jeu tourne en silence.", L"Desligado: o jogo roda em silêncio."}},
-{L"Master volume", {L"主音量", L"मुख्य वॉल्यूम", L"Volumen general", L"Volume général", L"Volume principal"}},
-{L"The volume of all the game's sound.", {L"游戏全部声音的音量。", L"गेम की सभी ध्वनियों का वॉल्यूम।",
-    L"El volumen de todo el sonido del juego.", L"Le volume de tout le son du jeu.", L"O volume de todo o som do jogo."}},
-{L"The game's sound is off.", {L"游戏声音已关闭。", L"गेम की ध्वनि बंद है।", L"El sonido del juego está desactivado.",
-    L"Le son du jeu est désactivé.", L"O som do jogo está desligado."}},
-{L"Controller", {L"控制器", L"कंट्रोलर", L"Mando", L"Manette", L"Controle"}},
-{L"Motion sensor", {L"体感传感器", L"मोशन सेंसर", L"Sensor de movimiento", L"Capteur de mouvement", L"Sensor de movimento"}},
-{L"Aim the painting with", {L"绘画瞄准方式", L"पेंटिंग का निशाना", L"Apuntar la pintura con", L"Viser la peinture avec",
-    L"Mirar a pintura com"}},
-{L"The game paints with the DualShock 4's motion sensor. Controllers without one (Xbox) use the right stick.", {
-    L"游戏使用 DualShock 4 的体感传感器绘画。没有传感器的控制器（Xbox）使用右摇杆。",
-    L"गेम DualShock 4 के मोशन सेंसर से पेंट करता है। बिना सेंसर वाले कंट्रोलर (Xbox) दायाँ स्टिक इस्तेमाल करते हैं।",
-    L"El juego pinta con el sensor de movimiento del DualShock 4. Los mandos sin él (Xbox) usan el stick derecho.",
-    L"Le jeu peint avec le capteur de mouvement de la DualShock 4. Les manettes sans capteur (Xbox) utilisent le stick droit.",
-    L"O jogo usa o sensor de movimento do DualShock 4 para pintar. Controles sem sensor (Xbox) usam o analógico direito."}},
-{L"Mouse", {L"鼠标", L"माउस", L"Ratón", L"Souris", L"Mouse"}},
-{L"Mouse sensitivity", {L"鼠标灵敏度", L"माउस संवेदनशीलता", L"Sensibilidad del ratón", L"Sensibilité de la souris", L"Sensibilidade do mouse"}},
-{L"The mouse turns the camera and aims the painting. The left button is R2 (paints), the right one L2.", {
-    L"鼠标转动镜头并瞄准绘画。左键为 R2（绘画），右键为 L2。",
-    L"माउस कैमरा घुमाता है और पेंटिंग का निशाना लगाता है। बायाँ बटन R2 (पेंट) है, दायाँ L2।",
-    L"El ratón mueve la cámara y apunta la pintura. El botón izquierdo es R2 (pinta) y el derecho L2.",
-    L"La souris tourne la caméra et vise la peinture. Le bouton gauche est R2 (peint), le droit L2.",
-    L"O mouse gira a câmera e mira a pintura. O botão esquerdo é o R2 (pinta) e o direito é o L2."}},
-{L"Choose Mouse above to use it.", {L"请先在上方选择鼠标。", L"इसके लिए ऊपर माउस चुनें।",
-    L"Elige Ratón arriba para usarlo.", L"Choisissez Souris ci-dessus pour l'utiliser.", L"Escolha Mouse acima para usar."}},
-{L"Automatic", {L"自动", L"स्वचालित", L"Automático", L"Automatique", L"Automático"}},
-{L"Right stick", {L"右摇杆", L"दायाँ स्टिक", L"Stick derecho", L"Stick droit", L"Analógico direito"}},
-{L"The controller's motion sensor", {L"控制器的体感传感器", L"कंट्रोलर का मोशन सेंसर", L"El sensor de movimiento del mando",
-    L"Le capteur de mouvement de la manette", L"Sensor de movimento do controle"}},
-{L"Game", {L"游戏", L"गेम", L"Juego", L"Jeu", L"Jogo"}},
-{L"Version and update", {L"版本和更新", L"संस्करण और अपडेट", L"Versión y actualización", L"Version et mise à jour",
-    L"Versão e atualização"}},
-{L"Game version", {L"游戏版本", L"गेम संस्करण", L"Versión del juego", L"Version du jeu", L"Versão do jogo"}},
-{L"With the update installed, the game can start in the updated or the original version.", {
-    L"安装更新后，游戏可以以更新版本或原始版本启动。",
-    L"अपडेट इंस्टॉल होने पर गेम अपडेटेड या मूल संस्करण में शुरू हो सकता है।",
-    L"Con la actualización instalada, el juego puede iniciarse en la versión actualizada o en la original.",
-    L"Avec la mise à jour installée, le jeu peut démarrer dans la version à jour ou d'origine.",
-    L"Com a atualização instalada, o jogo pode abrir na versão atualizada ou na original."}},
-{L"Updated", {L"已更新", L"अपडेटेड", L"Actualizada", L"À jour", L"Atualizada"}},
-{L"Original (1.00)", {L"原始 (1.00)", L"मूल (1.00)", L"Original (1.00)", L"D'origine (1.00)", L"Original (1.00)"}},
-{L"No update installed (install the update PKG).", {L"未安装更新（请安装更新 PKG）。", L"कोई अपडेट इंस्टॉल नहीं (अपडेट PKG इंस्टॉल करें)।",
-    L"No hay actualización instalada (instala el PKG de actualización).",
-    L"Aucune mise à jour installée (installez le PKG de mise à jour).",
-    L"Nenhuma atualização instalada (instale o PKG de atualização)."}},
-{L"Language", {L"语言", L"भाषा", L"Idioma", L"Langue", L"Idioma"}},
-{L"Menu language", {L"菜单语言", L"मेनू की भाषा", L"Idioma de los menús", L"Langue des menus", L"Idioma dos menus"}},
-{L"The language of these menus. The game keeps its own language setting.", {
-    L"这些菜单的语言。游戏本身的语言另行设置。", L"इन मेनू की भाषा। गेम की अपनी भाषा सेटिंग अलग रहती है।",
-    L"El idioma de estos menús. El juego mantiene su propio idioma.", L"La langue de ces menus. Le jeu garde sa propre langue.",
-    L"O idioma destes menus. O jogo mantém o próprio idioma."}},
-{L"Choose the menu language", {L"选择菜单语言", L"मेनू की भाषा चुनें", L"Elige el idioma de los menús",
-    L"Choisissez la langue des menus", L"Escolha o idioma dos menus"}},
-// ---- installing and starting
-{L"Preparing…", {L"正在准备…", L"तैयारी हो रही है…", L"Preparando…", L"Préparation…", L"Preparando…"}},
-{L"PS4 package (*.pkg)", {L"PS4 包 (*.pkg)", L"PS4 पैकेज (*.pkg)", L"Paquete de PS4 (*.pkg)", L"Paquet PS4 (*.pkg)",
-    L"Pacote do PS4 (*.pkg)"}},
-{L"Choose the package (game, update or additional content)", {L"选择安装包（游戏、更新或追加内容）",
-    L"पैकेज चुनें (गेम, अपडेट या अतिरिक्त सामग्री)", L"Elige el paquete (juego, actualización o contenido adicional)",
-    L"Choisissez le paquet (jeu, mise à jour ou contenu additionnel)",
-    L"Escolha o pacote (jogo, atualização ou conteúdo adicional)"}},
-{L"Python not found", {L"未找到 Python", L"Python नहीं मिला", L"No se encontró Python", L"Python introuvable",
-    L"Python não encontrado"}},
-{L"Installing uses Python (python.exe in PATH).", {L"安装需要 Python（PATH 中的 python.exe）。",
-    L"इंस्टॉल करने के लिए Python चाहिए (PATH में python.exe)।", L"La instalación usa Python (python.exe en el PATH).",
-    L"L'installation utilise Python (python.exe dans le PATH).", L"A instalação usa o Python (python.exe no PATH)."}},
-{L"Could not install", {L"无法安装", L"इंस्टॉल नहीं हो सका", L"No se pudo instalar", L"Installation impossible",
-    L"Não foi possível instalar"}},
-{L"The installer did not start.", {L"安装程序未能启动。", L"इंस्टॉलर शुरू नहीं हुआ।", L"El instalador no se inició.",
-    L"Le programme d'installation n'a pas démarré.", L"O instalador não iniciou."}},
-{L"Reading the package…", {L"正在读取安装包…", L"पैकेज पढ़ा जा रहा है…", L"Leyendo el paquete…", L"Lecture du paquet…",
-    L"Lendo o pacote…"}},
-{L"The installer ended without finishing.", {L"安装程序未完成即结束。", L"इंस्टॉलर पूरा हुए बिना बंद हो गया।",
-    L"El instalador terminó sin completar.", L"L'installation s'est arrêtée sans aboutir.", L"O instalador terminou sem concluir."}},
-{L"Installing the game: {0}", {L"正在安装游戏：{0}", L"गेम इंस्टॉल हो रहा है: {0}", L"Instalando el juego: {0}",
-    L"Installation du jeu : {0}", L"Instalando o jogo: {0}"}},
-{L"Installing update {0}: {1}", {L"正在安装更新 {0}：{1}", L"अपडेट {0} इंस्टॉल हो रहा है: {1}",
-    L"Instalando la actualización {0}: {1}", L"Installation de la mise à jour {0} : {1}", L"Instalando a atualização {0}: {1}"}},
-{L"Installing additional content: {0}", {L"正在安装追加内容：{0}", L"अतिरिक्त सामग्री इंस्टॉल हो रही है: {0}",
-    L"Instalando contenido adicional: {0}", L"Installation du contenu additionnel : {0}", L"Instalando conteúdo adicional: {0}"}},
-{L"The game starts through run.py (python.exe in PATH).", {L"游戏通过 run.py 启动（PATH 中的 python.exe）。",
-    L"गेम run.py से शुरू होता है (PATH में python.exe)।", L"El juego se inicia con run.py (python.exe en el PATH).",
-    L"Le jeu démarre via run.py (python.exe dans le PATH).", L"O jogo inicia pelo run.py (python.exe no PATH)."}},
-{L"Could not start", {L"无法启动", L"शुरू नहीं हो सका", L"No se pudo iniciar", L"Démarrage impossible",
-    L"Não foi possível iniciar"}},
-{L"run.py did not start.", {L"run.py 未能启动。", L"run.py शुरू नहीं हुआ।", L"run.py no se inició.",
-    L"run.py n'a pas démarré.", L"O run.py não iniciou."}},
-{L"The installation was not completed", {L"安装未完成", L"इंस्टॉलेशन पूरा नहीं हुआ", L"La instalación no se completó",
-    L"L'installation n'a pas abouti", L"A instalação não foi concluída"}},
-{L"Installation complete", {L"安装完成", L"इंस्टॉलेशन पूरा हुआ", L"Instalación completada", L"Installation terminée",
-    L"Instalação concluída"}},
-{L"The package was installed in:\n{0}", {L"安装包已安装到：\n{0}", L"पैकेज यहाँ इंस्टॉल हुआ:\n{0}",
-    L"El paquete se instaló en:\n{0}", L"Le paquet a été installé dans :\n{0}", L"O pacote foi instalado em:\n{0}"}},
-{L"Installed in:\n{0}", {L"安装位置：\n{0}", L"यहाँ इंस्टॉल है:\n{0}", L"Instalado en:\n{0}", L"Installé dans :\n{0}",
-    L"Instalado em:\n{0}"}},
-{L"The game closed with an error", {L"游戏因错误而关闭", L"गेम एक त्रुटि के साथ बंद हुआ", L"El juego se cerró con un error",
-    L"Le jeu s'est fermé avec une erreur", L"O jogo fechou com erro"}},
-{L"Last lines of the log ({0}):\n\n{1}", {L"日志最后几行（{0}）：\n\n{1}", L"लॉग की अंतिम पंक्तियाँ ({0}):\n\n{1}",
-    L"Últimas líneas del registro ({0}):\n\n{1}", L"Dernières lignes du journal ({0}) :\n\n{1}",
-    L"Últimas linhas do registro ({0}):\n\n{1}"}},
-{L"{0}%   ·   {1} of {2}", {L"{0}%   ·   {1} / {2}", L"{0}%   ·   {2} में से {1}", L"{0}%   ·   {1} de {2}",
-    L"{0} %   ·   {1} sur {2}", L"{0}%   ·   {1} de {2}"}},
-{L"This can take a few minutes. The package's own files are not changed.", {L"这可能需要几分钟。安装包文件本身不会被修改。",
-    L"इसमें कुछ मिनट लग सकते हैं। पैकेज की अपनी फ़ाइलें नहीं बदली जातीं।",
-    L"Esto puede tardar unos minutos. Los archivos del paquete no se modifican.",
-    L"Cela peut prendre quelques minutes. Les fichiers du paquet ne sont pas modifiés.",
-    L"Isto pode levar alguns minutos. Os arquivos originais do pacote não são alterados."}},
-// ---- home
-{L"Player", {L"玩家", L"खिलाड़ी", L"Jugador", L"Joueur", L"Jogador"}},
-{L"Install package (PKG)", {L"安装包 (PKG)", L"पैकेज इंस्टॉल करें (PKG)", L"Instalar paquete (PKG)", L"Installer un paquet (PKG)",
-    L"Instalar pacote (PKG)"}},
-{L"Updates", {L"更新", L"अपडेट", L"Actualizaciones", L"Mises à jour", L"Atualizações"}},
-{L"Settings", {L"设置", L"सेटिंग्स", L"Ajustes", L"Paramètres", L"Configurações"}},
-{L"Exit", {L"退出", L"बाहर निकलें", L"Salir", L"Quitter", L"Sair"}},
-{L"Install package", {L"安装包", L"पैकेज इंस्टॉल करें", L"Instalar paquete", L"Installer un paquet", L"Instalar pacote"}},
-{L"Version {0}", {L"版本 {0}", L"संस्करण {0}", L"Versión {0}", L"Version {0}", L"Versão {0}"}},
-{L"update installed", {L"已安装更新", L"अपडेट इंस्टॉल है", L"actualización instalada", L"mise à jour installée",
-    L"atualização instalada"}},
-{L"original version (update off)", {L"原始版本（更新已关闭）", L"मूल संस्करण (अपडेट बंद)", L"versión original (actualización desactivada)",
-    L"version d'origine (mise à jour désactivée)", L"versão original (atualização desligada)"}},
-{L"{0} add-on(s)", {L"{0} 个追加内容", L"{0} ऐड-ऑन", L"{0} complemento(s)", L"{0} module(s) additionnel(s)",
-    L"{0} conteúdo(s) adicional(is)"}},
-{L"Start", {L"开始", L"शुरू करें", L"Iniciar", L"Démarrer", L"Iniciar"}},
-{L"Add-ons", {L"追加内容", L"ऐड-ऑन", L"Contenido adicional", L"Contenu additionnel", L"Conteúdo adicional"}},
-{L"Resolution {0}   ·   {1} FPS   ·   DLSS {2}", {L"分辨率 {0}   ·   {1} FPS   ·   DLSS {2}",
-    L"रिज़ॉल्यूशन {0}   ·   {1} FPS   ·   DLSS {2}", L"Resolución {0}   ·   {1} FPS   ·   DLSS {2}",
-    L"Résolution {0}   ·   {1} FPS   ·   DLSS {2}", L"Resolução {0}   ·   {1} FPS   ·   DLSS {2}"}},
-{L"Choose a .pkg file: the game, an update or additional content. The type is recognised from the package itself.", {
-    L"选择 .pkg 文件：游戏、更新或追加内容。类型会根据安装包自动识别。",
-    L".pkg फ़ाइल चुनें: गेम, अपडेट या अतिरिक्त सामग्री। प्रकार पैकेज से ही पहचाना जाता है।",
-    L"Elige un archivo .pkg: el juego, una actualización o contenido adicional. El tipo se reconoce por el propio paquete.",
-    L"Choisissez un fichier .pkg : le jeu, une mise à jour ou du contenu additionnel. Le type est reconnu d'après le paquet.",
-    L"Escolha um arquivo .pkg: o jogo, uma atualização ou conteúdo adicional. O tipo é reconhecido pelo próprio pacote."}},
-{L"Ⓐ / Enter  Open        ↓  Back to games", {L"Ⓐ / Enter  打开        ↓  返回游戏", L"Ⓐ / Enter  खोलें        ↓  गेम पर वापस",
-    L"Ⓐ / Enter  Abrir        ↓  Volver a los juegos", L"Ⓐ / Entrée  Ouvrir        ↓  Retour aux jeux",
-    L"Ⓐ / Enter  Abrir        ↓  Voltar aos jogos"}},
-{L"Ⓐ / Enter  Start        ↑  Function menu        Ⓑ / Esc  Back", {
-    L"Ⓐ / Enter  开始        ↑  功能菜单        Ⓑ / Esc  返回", L"Ⓐ / Enter  शुरू करें        ↑  फ़ंक्शन मेनू        Ⓑ / Esc  वापस",
-    L"Ⓐ / Enter  Iniciar        ↑  Menú de funciones        Ⓑ / Esc  Volver",
-    L"Ⓐ / Entrée  Démarrer        ↑  Menu des fonctions        Ⓑ / Échap  Retour",
-    L"Ⓐ / Enter  Iniciar        ↑  Menu de funções        Ⓑ / Esc  Voltar"}},
-{L"No game installed yet: choose \"Install package\" and select the game's PKG.", {
-    L"尚未安装游戏：选择“安装包”并选取游戏的 PKG。", L"अभी कोई गेम इंस्टॉल नहीं: \"पैकेज इंस्टॉल करें\" चुनें और गेम का PKG चुनें।",
-    L"Aún no hay juegos instalados: elige \"Instalar paquete\" y selecciona el PKG del juego.",
-    L"Aucun jeu installé : choisissez « Installer un paquet » et sélectionnez le PKG du jeu.",
-    L"Nenhum jogo instalado ainda: escolha \"Instalar pacote\" e selecione o PKG do jogo."}},
-// ---- settings screen
-{L"Graphics card: {0}   ·   Display: {1} x {2}, {3} Hz", {L"显卡：{0}   ·   显示器：{1} x {2}，{3} Hz",
-    L"ग्राफ़िक्स कार्ड: {0}   ·   डिस्प्ले: {1} x {2}, {3} Hz", L"Tarjeta gráfica: {0}   ·   Pantalla: {1} x {2}, {3} Hz",
-    L"Carte graphique : {0}   ·   Écran : {1} x {2}, {3} Hz", L"Placa de vídeo: {0}   ·   Monitor: {1} x {2}, {3} Hz"}},
-{L"Unavailable", {L"不可用", L"उपलब्ध नहीं", L"No disponible", L"Indisponible", L"Indisponível"}},
-{L"Ⓐ / Enter  Select        Ⓑ / Esc  Back", {L"Ⓐ / Enter  选择        Ⓑ / Esc  返回", L"Ⓐ / Enter  चुनें        Ⓑ / Esc  वापस",
-    L"Ⓐ / Enter  Seleccionar        Ⓑ / Esc  Volver", L"Ⓐ / Entrée  Choisir        Ⓑ / Échap  Retour",
-    L"Ⓐ / Enter  Selecionar        Ⓑ / Esc  Voltar"}},
-{L"↑↓  Choose        Ⓐ / Enter  Confirm", {L"↑↓  选择        Ⓐ / Enter  确认", L"↑↓  चुनें        Ⓐ / Enter  पुष्टि करें",
-    L"↑↓  Elegir        Ⓐ / Enter  Confirmar", L"↑↓  Choisir        Ⓐ / Entrée  Confirmer", L"↑↓  Escolher        Ⓐ / Enter  Confirmar"}},
-{L"OK", {L"确定", L"ठीक है", L"Aceptar", L"OK", L"OK"}},
-// ---- add-ons
-{L"Install additional content (PKG)", {L"安装追加内容 (PKG)", L"अतिरिक्त सामग्री इंस्टॉल करें (PKG)",
-    L"Instalar contenido adicional (PKG)", L"Installer du contenu additionnel (PKG)", L"Instalar conteúdo adicional (PKG)"}},
-{L"Installed", {L"已安装", L"इंस्टॉल है", L"Instalado", L"Installé", L"Instalado"}},
-{L"Installed add-ons are available in the game.", {L"已安装的追加内容可在游戏中使用。", L"इंस्टॉल किए गए ऐड-ऑन गेम में उपलब्ध हैं।",
-    L"Los complementos instalados están disponibles en el juego.", L"Les contenus installés sont disponibles dans le jeu.",
-    L"Os conteúdos adicionais instalados ficam disponíveis no jogo."}},
-{L"No additional content installed. Choose an add-on's PKG (for example, the Deluxe Edition's).", {
-    L"未安装追加内容。请选择追加内容的 PKG（例如豪华版的）。",
-    L"कोई अतिरिक्त सामग्री इंस्टॉल नहीं। किसी ऐड-ऑन का PKG चुनें (जैसे डीलक्स संस्करण का)।",
-    L"No hay contenido adicional instalado. Elige el PKG de un complemento (por ejemplo, el de la Edición Deluxe).",
-    L"Aucun contenu additionnel installé. Choisissez le PKG d'un module (par exemple celui de l'édition Deluxe).",
-    L"Nenhum conteúdo adicional instalado. Escolha o PKG de um add-on (por exemplo, o da edição Deluxe)."}},
-// ---- port updates
-{L"no connection ({0})", {L"无网络连接（{0}）", L"कनेक्शन नहीं ({0})", L"sin conexión ({0})", L"pas de connexion ({0})",
-    L"sem conexão ({0})"}},
-{L"Update available", {L"有可用更新", L"अपडेट उपलब्ध", L"Actualización disponible", L"Mise à jour disponible",
-    L"Atualização disponível"}},
-{L"Version {0} of the port. Open Updates to see what changed.", {L"移植版 {0} 版本。打开“更新”查看更改内容。",
-    L"पोर्ट का संस्करण {0}। क्या बदला यह देखने के लिए अपडेट खोलें।",
-    L"Versión {0} del port. Abre Actualizaciones para ver los cambios.",
-    L"Version {0} du portage. Ouvrez Mises à jour pour voir les changements.",
-    L"Versão {0} do port. Abra Atualizações para ver o que mudou."}},
-{L"Downloading version {0}…", {L"正在下载 {0} 版本…", L"संस्करण {0} डाउनलोड हो रहा है…", L"Descargando la versión {0}…",
-    L"Téléchargement de la version {0}…", L"Baixando a versão {0}…"}},
-{L"This version has no .zip package to install.", {L"此版本没有可安装的 .zip 包。", L"इस संस्करण में इंस्टॉल करने के लिए .zip पैकेज नहीं है।",
-    L"Esta versión no tiene un paquete .zip para instalar.", L"Cette version n'a pas de paquet .zip à installer.",
-    L"Esta versão não tem um pacote .zip para instalar."}},
-{L"Invalid download address.", {L"下载地址无效。", L"डाउनलोड पता अमान्य है।", L"Dirección de descarga no válida.",
-    L"Adresse de téléchargement non valide.", L"Endereço de download inválido."}},
-{L"The download could not be completed.", {L"下载未能完成。", L"डाउनलोड पूरा नहीं हो सका।", L"No se pudo completar la descarga.",
-    L"Le téléchargement n'a pas pu aboutir.", L"O download não pôde ser feito."}},
-{L"Installing version {0}…", {L"正在安装 {0} 版本…", L"संस्करण {0} इंस्टॉल हो रहा है…", L"Instalando la versión {0}…",
-    L"Installation de la version {0}…", L"Instalando a versão {0}…"}},
-{L"The downloaded package could not be opened.", {L"无法打开下载的包。", L"डाउनलोड किया गया पैकेज खोला नहीं जा सका।",
-    L"No se pudo abrir el paquete descargado.", L"Le paquet téléchargé n'a pas pu être ouvert.",
-    L"O pacote baixado não pôde ser aberto."}},
-{L"The new files could not be copied.", {L"无法复制新文件。", L"नई फ़ाइलें कॉपी नहीं हो सकीं।", L"No se pudieron copiar los archivos nuevos.",
-    L"Les nouveaux fichiers n'ont pas pu être copiés.", L"Os arquivos novos não puderam ser copiados."}},
-{L"Port updates", {L"移植版更新", L"पोर्ट अपडेट", L"Actualizaciones del port", L"Mises à jour du portage", L"Atualizações do port"}},
-{L"Installed version: {0}", {L"已安装版本：{0}", L"इंस्टॉल संस्करण: {0}", L"Versión instalada: {0}", L"Version installée : {0}",
-    L"Versão instalada: {0}"}},
-{L"Automatic updates are not set up for this port yet.\n\nOnce the port has a GitHub repository, put it in launcher_ps4.ini:\n[Updates]\nRepo=user/repository", {
-    L"此移植版尚未设置自动更新。\n\n移植版有 GitHub 仓库后，请在 launcher_ps4.ini 中填写：\n[Updates]\nRepo=用户/仓库",
-    L"इस पोर्ट के लिए स्वचालित अपडेट अभी सेट नहीं हैं।\n\nपोर्ट का GitHub रिपॉज़िटरी होने पर उसे launcher_ps4.ini में लिखें:\n[Updates]\nRepo=user/repository",
-    L"Las actualizaciones automáticas aún no están configuradas para este port.\n\nCuando el port tenga un repositorio en GitHub, ponlo en launcher_ps4.ini:\n[Updates]\nRepo=usuario/repositorio",
-    L"Les mises à jour automatiques ne sont pas encore configurées pour ce portage.\n\nQuand il aura un dépôt GitHub, indiquez-le dans launcher_ps4.ini :\n[Updates]\nRepo=utilisateur/depot",
-    L"As atualizações automáticas ainda não estão configuradas para este port.\n\nQuando o port tiver um repositório no GitHub, coloque-o em launcher_ps4.ini:\n[Updates]\nRepo=usuario/repositorio"}},
-{L"Looking for updates…", {L"正在检查更新…", L"अपडेट खोजे जा रहे हैं…", L"Buscando actualizaciones…", L"Recherche de mises à jour…",
-    L"Procurando atualizações…"}},
-{L"Could not look for updates: {0}", {L"无法检查更新：{0}", L"अपडेट नहीं खोजे जा सके: {0}", L"No se pudieron buscar actualizaciones: {0}",
-    L"Impossible de rechercher des mises à jour : {0}", L"Não foi possível procurar atualizações: {0}"}},
-{L"The port is up to date.", {L"移植版已是最新。", L"पोर्ट अद्यतन है।", L"El port está actualizado.", L"Le portage est à jour.",
-    L"O port está atualizado."}},
-{L"Update now", {L"立即更新", L"अभी अपडेट करें", L"Actualizar ahora", L"Mettre à jour", L"Atualizar agora"}},
-{L"Later", {L"稍后", L"बाद में", L"Más tarde", L"Plus tard", L"Depois"}},
-{L"Skip this version", {L"跳过此版本", L"यह संस्करण छोड़ें", L"Omitir esta versión", L"Ignorer cette version", L"Pular esta versão"}},
-{L"Ⓑ / Esc  Back", {L"Ⓑ / Esc  返回", L"Ⓑ / Esc  वापस", L"Ⓑ / Esc  Volver", L"Ⓑ / Échap  Retour", L"Ⓑ / Esc  Voltar"}},
-{L"←→  Choose     ↑↓  Scroll the notes     Ⓐ / Enter  Confirm     Ⓑ / Esc  Back", {
-    L"←→  选择     ↑↓  滚动说明     Ⓐ / Enter  确认     Ⓑ / Esc  返回",
-    L"←→  चुनें     ↑↓  नोट्स स्क्रॉल करें     Ⓐ / Enter  पुष्टि करें     Ⓑ / Esc  वापस",
-    L"←→  Elegir     ↑↓  Desplazar las notas     Ⓐ / Enter  Confirmar     Ⓑ / Esc  Volver",
-    L"←→  Choisir     ↑↓  Faire défiler les notes     Ⓐ / Entrée  Confirmer     Ⓑ / Échap  Retour",
-    L"←→  Escolher     ↑↓  Rolar as notas     Ⓐ / Enter  Confirmar     Ⓑ / Esc  Voltar"}},
-{L"Update installed", {L"更新已安装", L"अपडेट इंस्टॉल हो गया", L"Actualización instalada", L"Mise à jour installée",
-    L"Atualização instalada"}},
-{L"The update failed", {L"更新失败", L"अपडेट विफल रहा", L"La actualización falló", L"La mise à jour a échoué",
-    L"A atualização falhou"}},
-{L"{0}  (Ⓑ / Esc to go back)", {L"{0}（Ⓑ / Esc 返回）", L"{0}  (वापस जाने के लिए Ⓑ / Esc)", L"{0}  (Ⓑ / Esc para volver)",
-    L"{0}  (Ⓑ / Échap pour revenir)", L"{0}  (Ⓑ / Esc para voltar)"}},
-{L"Ⓐ / Enter: restart the launcher in the new version", {L"Ⓐ / Enter：以新版本重新启动启动器",
-    L"Ⓐ / Enter: नए संस्करण में लॉन्चर फिर से शुरू करें", L"Ⓐ / Enter: reiniciar el launcher en la nueva versión",
-    L"Ⓐ / Entrée : relancer le lanceur dans la nouvelle version", L"Ⓐ / Enter: reiniciar o launcher na nova versão"}},
-// ---- package checks (before installing)
-{L"Install this package?", {L"安装此软件包？", L"यह पैकेज इंस्टॉल करें?", L"¿Instalar este paquete?",
-    L"Installer ce paquet ?", L"Instalar este pacote?"}},
-{L"Check before installing", {L"安装前请确认", L"इंस्टॉल करने से पहले जाँचें", L"Revisa antes de instalar",
-    L"À vérifier avant d'installer", L"Confira antes de instalar"}},
-{L"This package cannot be installed", {L"无法安装此软件包", L"यह पैकेज इंस्टॉल नहीं किया जा सकता",
-    L"Este paquete no se puede instalar", L"Ce paquet ne peut pas être installé", L"Este pacote não pode ser instalado"}},
-{L"Install", {L"安装", L"इंस्टॉल करें", L"Instalar", L"Installer", L"Instalar"}},
-{L"Install anyway", {L"仍然安装", L"फिर भी इंस्टॉल करें", L"Instalar de todos modos", L"Installer quand même",
-    L"Instalar mesmo assim"}},
-{L"Cancel", {L"取消", L"रद्द करें", L"Cancelar", L"Annuler", L"Cancelar"}},
-{L"Update {0}", {L"更新 {0}", L"अपडेट {0}", L"Actualización {0}", L"Mise à jour {0}", L"Atualização {0}"}},
-{L"Add-on", {L"附加内容", L"ऐड-ऑन", L"Contenido adicional", L"Contenu additionnel", L"Conteúdo adicional"}},
-{L"Game {0}", {L"游戏 {0}", L"गेम {0}", L"Juego {0}", L"Jeu {0}", L"Jogo {0}"}},
-{L"Checking the package…", {L"正在检查软件包…", L"पैकेज की जाँच हो रही है…", L"Comprobando el paquete…",
-    L"Vérification du paquet…", L"Verificando o pacote…"}},
-{L"The package is what this port expects.", {L"软件包符合本移植版的要求。", L"पैकेज वही है जिसकी इस पोर्ट को ज़रूरत है।",
-    L"El paquete es el que este port espera.", L"Le paquet est celui qu'attend ce portage.",
-    L"O pacote é o que este port espera."}},
-{L"This package is already installed: installing it again only checks its files.", {
-    L"此软件包已安装：再次安装只会检查其文件。",
-    L"यह पैकेज पहले से इंस्टॉल है: दोबारा इंस्टॉल करने पर केवल इसकी फ़ाइलें जाँची जाएँगी।",
-    L"Este paquete ya está instalado: instalarlo de nuevo solo comprueba sus archivos.",
-    L"Ce paquet est déjà installé : le réinstaller ne fait que vérifier ses fichiers.",
-    L"Este pacote já está instalado: instalar de novo só confere os arquivos."}},
-{L"You can install it anyway, but the port was not made for it: problems that come from this package are not port bugs.", {
-    L"你仍可以安装，但本移植版并非为它制作：由此软件包引起的问题不属于移植版的缺陷。",
-    L"आप फिर भी इंस्टॉल कर सकते हैं, पर यह पोर्ट इसके लिए नहीं बना है: इस पैकेज से होने वाली समस्याएँ पोर्ट की गड़बड़ी नहीं हैं।",
-    L"Puedes instalarlo de todos modos, pero el port no se hizo para él: los problemas que vengan de este paquete no son fallos del port.",
-    L"Vous pouvez l'installer quand même, mais le portage n'a pas été fait pour lui : les problèmes qui en viennent ne sont pas des bugs du portage.",
-    L"Você pode instalar mesmo assim, mas o port não foi feito para ele: problemas que vierem deste pacote não são falhas do port."}},
-{L"This file is not a PS4 package (PKG).", {L"此文件不是 PS4 软件包（PKG）。", L"यह फ़ाइल PS4 पैकेज (PKG) नहीं है।",
-    L"Este archivo no es un paquete de PS4 (PKG).", L"Ce fichier n'est pas un paquet PS4 (PKG).",
-    L"Este arquivo não é um pacote de PS4 (PKG)."}},
-{L"The file could not be read: {0}", {L"无法读取文件：{0}", L"फ़ाइल पढ़ी नहीं जा सकी: {0}", L"No se pudo leer el archivo: {0}",
-    L"Le fichier n'a pas pu être lu : {0}", L"Não foi possível ler o arquivo: {0}"}},
-{L"The file is incomplete: it has {0} of {1}. The download or the copy did not finish; get the file again.", {
-    L"文件不完整：只有 {0}，应为 {1}。下载或复制未完成，请重新获取文件。",
-    L"फ़ाइल अधूरी है: इसमें {1} में से {0} है। डाउनलोड या कॉपी पूरी नहीं हुई; फ़ाइल फिर से लें।",
-    L"El archivo está incompleto: tiene {0} de {1}. La descarga o la copia no terminó; vuelve a obtener el archivo.",
-    L"Le fichier est incomplet : {0} sur {1}. Le téléchargement ou la copie n'est pas allé au bout ; récupérez à nouveau le fichier.",
-    L"O arquivo está incompleto: tem {0} de {1}. O download ou a cópia não terminou; baixe o arquivo de novo."}},
-{L"The package could not be opened: the file is damaged, or it is a kind of PKG this launcher cannot read (for example, an encrypted one from the store).", {
-    L"无法打开软件包：文件已损坏，或是此启动器无法读取的 PKG 类型（例如来自商店的加密软件包）。",
-    L"पैकेज खोला नहीं जा सका: फ़ाइल खराब है, या यह ऐसा PKG है जिसे यह लॉन्चर नहीं पढ़ सकता (जैसे स्टोर का एन्क्रिप्टेड पैकेज)।",
-    L"No se pudo abrir el paquete: el archivo está dañado o es un tipo de PKG que este launcher no puede leer (por ejemplo, uno cifrado de la tienda).",
-    L"Le paquet n'a pas pu être ouvert : le fichier est endommagé, ou c'est un type de PKG que ce lanceur ne sait pas lire (par exemple, un paquet chiffré de la boutique).",
-    L"Não foi possível abrir o pacote: o arquivo está danificado, ou é um tipo de PKG que este launcher não lê (por exemplo, um criptografado da loja)."}},
-{L"\"{1}\" is not a game, an update or an add-on (package type {0}).", {
-    L"“{1}”不是游戏、更新或附加内容（软件包类型 {0}）。",
-    L"\"{1}\" गेम, अपडेट या ऐड-ऑन नहीं है (पैकेज प्रकार {0})।",
-    L"\"{1}\" no es un juego, una actualización ni un contenido adicional (tipo de paquete {0}).",
-    L"« {1} » n'est ni un jeu, ni une mise à jour, ni un contenu additionnel (type de paquet {0}).",
-    L"\"{1}\" não é um jogo, uma atualização nem um conteúdo adicional (tipo de pacote {0})."}},
-{L"This package is for another game: {0} ({1}). This launcher only installs Concrete Genie (CUSA11834 / CUSA11875).", {
-    L"此软件包属于另一款游戏：{0}（{1}）。此启动器只安装 Concrete Genie（CUSA11834 / CUSA11875）。",
-    L"यह पैकेज किसी दूसरे गेम का है: {0} ({1})। यह लॉन्चर केवल Concrete Genie (CUSA11834 / CUSA11875) इंस्टॉल करता है।",
-    L"Este paquete es de otro juego: {0} ({1}). Este launcher solo instala Concrete Genie (CUSA11834 / CUSA11875).",
-    L"Ce paquet est celui d'un autre jeu : {0} ({1}). Ce lanceur n'installe que Concrete Genie (CUSA11834 / CUSA11875).",
-    L"Este pacote é de outro jogo: {0} ({1}). Este launcher só instala o Concrete Genie (CUSA11834 / CUSA11875)."}},
-{L"This is Concrete Genie from another region ({0}). The port was made and tested with the American and European versions ({1}): it may not start or work correctly.", {
-    L"这是其他地区版本的 Concrete Genie（{0}）。本移植版基于美版和欧版（{1}）制作和测试：可能无法启动或正常运行。",
-    L"यह किसी दूसरे क्षेत्र का Concrete Genie है ({0})। पोर्ट अमेरिकी और यूरोपीय संस्करणों ({1}) के साथ बनाया और परखा गया है: हो सकता है यह शुरू न हो या ठीक से न चले।",
-    L"Es Concrete Genie de otra región ({0}). El port se hizo y probó con las versiones americana y europea ({1}): puede no iniciar o no funcionar bien.",
-    L"C'est Concrete Genie d'une autre région ({0}). Le portage a été fait et testé avec les versions américaine et européenne ({1}) : il peut ne pas démarrer ou mal fonctionner.",
-    L"Este é o Concrete Genie de outra região ({0}). O port foi feito e testado com as versões americana e europeia ({1}): pode não iniciar ou não funcionar direito."}},
-{L"This package is for the {0} version of the game, and the installed one is {1}. Updates and add-ons must be from the same region as the game.", {
-    L"此软件包适用于游戏的 {0} 版本，而已安装的是 {1}。更新和附加内容必须与游戏属于同一地区。",
-    L"यह पैकेज गेम के {0} संस्करण के लिए है, और इंस्टॉल किया हुआ {1} है। अपडेट और ऐड-ऑन उसी क्षेत्र के होने चाहिए जिसका गेम है।",
-    L"Este paquete es para la versión {0} del juego y la instalada es {1}. Las actualizaciones y los complementos deben ser de la misma región que el juego.",
-    L"Ce paquet est pour la version {0} du jeu, et celle installée est {1}. Les mises à jour et les extensions doivent être de la même région que le jeu.",
-    L"Este pacote é da versão {0} do jogo, e a instalada é {1}. Atualizações e conteúdos adicionais precisam ser da mesma região do jogo."}},
-{L"Install the game's PKG first: updates and add-ons are installed over the game.", {
-    L"请先安装游戏的 PKG：更新和附加内容需要安装在游戏之上。",
-    L"पहले गेम का PKG इंस्टॉल करें: अपडेट और ऐड-ऑन गेम के ऊपर इंस्टॉल होते हैं।",
-    L"Instala primero el PKG del juego: las actualizaciones y los contenidos adicionales se instalan sobre el juego.",
-    L"Installez d'abord le PKG du jeu : les mises à jour et contenus additionnels s'installent par-dessus.",
-    L"Instale primeiro o PKG do jogo: atualizações e conteúdos adicionais são instalados sobre o jogo."}},
-{L"This is version {0} of the game; the port was made for version {1}. The game may not start, or start without the port's improvements (60 FPS, resolution, DLSS).", {
-    L"这是游戏的 {0} 版本；本移植版针对 {1} 版本制作。游戏可能无法启动，或启动后没有移植版的改进（60 FPS、分辨率、DLSS）。",
-    L"यह गेम का संस्करण {0} है; पोर्ट संस्करण {1} के लिए बना है। गेम शायद शुरू न हो, या पोर्ट के सुधारों (60 FPS, रिज़ॉल्यूशन, DLSS) के बिना शुरू हो।",
-    L"Es la versión {0} del juego; el port se hizo para la versión {1}. El juego puede no iniciar, o iniciar sin las mejoras del port (60 FPS, resolución, DLSS).",
-    L"C'est la version {0} du jeu ; le portage a été fait pour la version {1}. Le jeu peut ne pas démarrer, ou démarrer sans les améliorations du portage (60 FPS, résolution, DLSS).",
-    L"Esta é a versão {0} do jogo; o port foi feito para a versão {1}. O jogo pode não iniciar, ou iniciar sem as melhorias do port (60 FPS, resolução, DLSS)."}},
-{L"This is update {0}; the port was made for update {1}. The game may not start, or start without the port's improvements (60 FPS, resolution, DLSS).", {
-    L"这是 {0} 更新；本移植版针对 {1} 更新制作。游戏可能无法启动，或启动后没有移植版的改进（60 FPS、分辨率、DLSS）。",
-    L"यह अपडेट {0} है; पोर्ट अपडेट {1} के लिए बना है। गेम शायद शुरू न हो, या पोर्ट के सुधारों (60 FPS, रिज़ॉल्यूशन, DLSS) के बिना शुरू हो।",
-    L"Es la actualización {0}; el port se hizo para la actualización {1}. El juego puede no iniciar, o iniciar sin las mejoras del port (60 FPS, resolución, DLSS).",
-    L"C'est la mise à jour {0} ; le portage a été fait pour la mise à jour {1}. Le jeu peut ne pas démarrer, ou démarrer sans les améliorations du portage (60 FPS, résolution, DLSS).",
-    L"Esta é a atualização {0}; o port foi feito para a atualização {1}. O jogo pode não iniciar, ou iniciar sem as melhorias do port (60 FPS, resolução, DLSS)."}},
-{L"This update ({0}) is older than the one installed ({1}) and will replace it.", {
-    L"此更新（{0}）比已安装的更新（{1}）旧，并会替换它。",
-    L"यह अपडेट ({0}) इंस्टॉल किए गए अपडेट ({1}) से पुराना है और उसकी जगह ले लेगा।",
-    L"Esta actualización ({0}) es más antigua que la instalada ({1}) y la reemplazará.",
-    L"Cette mise à jour ({0}) est plus ancienne que celle installée ({1}) et la remplacera.",
-    L"Esta atualização ({0}) é mais antiga que a instalada ({1}) e vai substituí-la."}},
-{L"Update {0} is already installed (from another file); it will be installed again.", {
-    L"{0} 更新已安装（来自另一个文件）；将重新安装。",
-    L"अपडेट {0} पहले से इंस्टॉल है (किसी दूसरी फ़ाइल से); इसे फिर से इंस्टॉल किया जाएगा।",
-    L"La actualización {0} ya está instalada (desde otro archivo); se instalará de nuevo.",
-    L"La mise à jour {0} est déjà installée (depuis un autre fichier) ; elle sera réinstallée.",
-    L"A atualização {0} já está instalada (de outro arquivo); ela será instalada de novo."}},
-{L"The game is already installed (version {0}, from another file); its files will be written again.", {
-    L"游戏已安装（{0} 版本，来自另一个文件）；其文件将被重新写入。",
-    L"गेम पहले से इंस्टॉल है (संस्करण {0}, किसी दूसरी फ़ाइल से); इसकी फ़ाइलें फिर से लिखी जाएँगी।",
-    L"El juego ya está instalado (versión {0}, desde otro archivo); sus archivos se escribirán de nuevo.",
-    L"Le jeu est déjà installé (version {0}, depuis un autre fichier) ; ses fichiers seront réécrits.",
-    L"O jogo já está instalado (versão {0}, de outro arquivo); os arquivos serão gravados de novo."}},
-{L"Not enough free space on {2}: the package needs about {0} and {1} is free.", {
-    L"{2} 空间不足：软件包约需 {0}，可用空间为 {1}。",
-    L"{2} पर पर्याप्त खाली जगह नहीं है: पैकेज को लगभग {0} चाहिए और {1} खाली है।",
-    L"No hay espacio suficiente en {2}: el paquete necesita unos {0} y hay {1} libres.",
-    L"Pas assez d'espace libre sur {2} : le paquet a besoin d'environ {0} et {1} est libre.",
-    L"Não há espaço livre suficiente em {2}: o pacote precisa de cerca de {0} e há {1} livres."}},
-{L"The installed files are version {0} but not the build the port was tested with: the port's game patches stay off (60 FPS, resolution) and the game may not work correctly.", {
-    L"已安装的文件是 {0} 版本，但不是本移植版测试过的构建：移植版的游戏补丁将保持关闭（60 FPS、分辨率），游戏可能无法正常运行。",
-    L"इंस्टॉल की गई फ़ाइलें संस्करण {0} की हैं, पर वह बिल्ड नहीं जिसके साथ पोर्ट परखा गया: पोर्ट के गेम पैच बंद रहेंगे (60 FPS, रिज़ॉल्यूशन) और गेम शायद ठीक से न चले।",
-    L"Los archivos instalados son de la versión {0}, pero no de la compilación con la que se probó el port: los parches del port quedan desactivados (60 FPS, resolución) y el juego puede no funcionar bien.",
-    L"Les fichiers installés sont en version {0}, mais pas la compilation avec laquelle le portage a été testé : ses correctifs restent désactivés (60 FPS, résolution) et le jeu peut mal fonctionner.",
-    L"Os arquivos instalados são da versão {0}, mas não da compilação com que o port foi testado: os patches do port ficam desligados (60 FPS, resolução) e o jogo pode não funcionar direito."}},
-{L"Warning", {L"警告", L"चेतावनी", L"Aviso", L"Attention", L"Atenção"}},
-// ---- about
-{L"About", {L"关于", L"परिचय", L"Acerca de", L"À propos", L"Sobre"}},
-{L"CGPS4Recomp, version {0}", {L"CGPS4Recomp，版本 {0}", L"CGPS4Recomp, संस्करण {0}", L"CGPS4Recomp, versión {0}",
-    L"CGPS4Recomp, version {0}", L"CGPS4Recomp, versão {0}"}},
-{L"CGPS4Recomp is a fan-made PC port of Concrete Genie. The game's own PS4 code runs natively on your computer: a runtime written for these ports takes the place of the console's system, and shadPS4's video core draws the graphics.", {
-    L"CGPS4Recomp 是由爱好者制作的 Concrete Genie PC 移植版。游戏原本的 PS4 代码直接在你的电脑上原生运行：专为这些移植版编写的运行时取代了主机的系统，图形则由 shadPS4 的视频核心绘制。",
-    L"CGPS4Recomp, Concrete Genie का प्रशंसकों द्वारा बनाया गया PC पोर्ट है। गेम का अपना PS4 कोड आपके कंप्यूटर पर सीधे (नेटिव) चलता है: इन पोर्ट के लिए लिखा गया रनटाइम कंसोल के सिस्टम की जगह लेता है, और ग्राफ़िक्स shadPS4 का वीडियो कोर बनाता है।",
-    L"CGPS4Recomp es un port para PC de Concrete Genie hecho por fans. El propio código de PS4 del juego se ejecuta de forma nativa en tu ordenador: un runtime escrito para estos ports ocupa el lugar del sistema de la consola, y el núcleo de vídeo de shadPS4 dibuja los gráficos.",
-    L"CGPS4Recomp est un portage PC de Concrete Genie réalisé par des fans. Le code PS4 du jeu s'exécute nativement sur votre ordinateur : un runtime écrit pour ces portages remplace le système de la console, et le cœur vidéo de shadPS4 dessine les graphismes.",
-    L"CGPS4Recomp é um port para PC de Concrete Genie feito por fãs. O próprio código de PS4 do jogo roda nativamente no seu computador: um runtime escrito para estes ports ocupa o lugar do sistema do console, e o núcleo de vídeo do shadPS4 desenha os gráficos."}},
-{L"It is one of the recomp projects by mpolizel: console games brought to the PC with native code, from Super Nintendo classics to PlayStation 2, 3 and 4 games. They are made in free time, open source (GPL-2.0) and free of charge. No game files are included: you play with your own copy.", {
-    L"它是 mpolizel 的 recomp 项目之一：以原生代码将主机游戏带到 PC，从超级任天堂经典作品到 PlayStation 2、3 和 4 游戏。这些项目利用业余时间制作，开源（GPL-2.0）且免费。不包含任何游戏文件：你需要使用自己的游戏副本。",
-    L"यह mpolizel के recomp प्रोजेक्ट में से एक है: कंसोल गेम नेटिव कोड के साथ PC पर, सुपर निंटेंडो क्लासिक्स से लेकर PlayStation 2, 3 और 4 गेम तक। ये खाली समय में बनाए जाते हैं, ओपन सोर्स (GPL-2.0) और मुफ़्त हैं। कोई गेम फ़ाइल शामिल नहीं है: आप अपनी खुद की कॉपी से खेलते हैं।",
-    L"Es uno de los proyectos recomp de mpolizel: juegos de consola llevados al PC con código nativo, desde clásicos de Super Nintendo hasta juegos de PlayStation 2, 3 y 4. Se hacen en el tiempo libre, son de código abierto (GPL-2.0) y gratuitos. No incluyen archivos del juego: juegas con tu propia copia.",
-    L"C'est l'un des projets recomp de mpolizel : des jeux de console portés sur PC en code natif, des classiques de la Super Nintendo aux jeux PlayStation 2, 3 et 4. Ils sont faits sur le temps libre, open source (GPL-2.0) et gratuits. Aucun fichier de jeu n'est inclus : vous jouez avec votre propre copie.",
-    L"É um dos projetos recomp do mpolizel: jogos de console trazidos para o PC com código nativo, de clássicos do Super Nintendo a jogos de PlayStation 2, 3 e 4. São feitos no tempo livre, de código aberto (GPL-2.0) e gratuitos. Nenhum arquivo de jogo é incluído: você joga com a sua própria cópia."}},
-{L"Built on the work of bc160201983, BevelTipDrip and Porticus (the port this one started from), FelipePrado0 (gow3_pc) and the shadPS4 team.", {
-    L"基于 bc160201983、BevelTipDrip 和 Porticus（本移植版的起点）、FelipePrado0（gow3_pc）以及 shadPS4 团队的成果。",
-    L"bc160201983, BevelTipDrip और Porticus (जिस पोर्ट से यह शुरू हुआ), FelipePrado0 (gow3_pc) और shadPS4 टीम के काम पर आधारित।",
-    L"Basado en el trabajo de bc160201983, BevelTipDrip y Porticus (el port del que partió este), FelipePrado0 (gow3_pc) y el equipo de shadPS4.",
-    L"Construit sur le travail de bc160201983, BevelTipDrip et Porticus (le portage dont celui-ci est parti), FelipePrado0 (gow3_pc) et l'équipe de shadPS4.",
-    L"Feito sobre o trabalho de bc160201983, BevelTipDrip e Porticus (o port de onde este partiu), FelipePrado0 (gow3_pc) e a equipe do shadPS4."}},
-{L"If you enjoy these ports and want to help the next ones happen, you can buy me a coffee. Thank you!", {
-    L"如果你喜欢这些移植版，并想帮助下一个移植版诞生，可以请我喝杯咖啡。谢谢！",
-    L"अगर आपको ये पोर्ट पसंद हैं और आप अगले पोर्ट बनाने में मदद करना चाहते हैं, तो मुझे एक कॉफ़ी पिला सकते हैं। धन्यवाद!",
-    L"Si te gustan estos ports y quieres ayudar a que lleguen los próximos, puedes invitarme a un café. ¡Gracias!",
-    L"Si vous aimez ces portages et voulez aider les prochains à voir le jour, vous pouvez m'offrir un café. Merci !",
-    L"Se você curte estes ports e quer ajudar os próximos a acontecerem, pode me pagar um café. Obrigado!"}},
-// ---- NVIDIA DLSS library
-{L"NVIDIA's DLSS library is not installed yet: select this to download it.", {
-    L"尚未安装 NVIDIA 的 DLSS 库：选择此项即可下载。",
-    L"NVIDIA की DLSS लाइब्रेरी अभी इंस्टॉल नहीं है: डाउनलोड करने के लिए इसे चुनें।",
-    L"La biblioteca DLSS de NVIDIA aún no está instalada: selecciona esto para descargarla.",
-    L"La bibliothèque DLSS de NVIDIA n'est pas encore installée : sélectionnez ceci pour la télécharger.",
-    L"A biblioteca DLSS da NVIDIA ainda não está instalada: selecione isto para baixá-la."}},
-{L"NVIDIA DLSS for your graphics card", {
-    L"适用于您显卡的 NVIDIA DLSS", L"आपके ग्राफ़िक्स कार्ड के लिए NVIDIA DLSS", L"NVIDIA DLSS para tu tarjeta gráfica",
-    L"NVIDIA DLSS pour votre carte graphique", L"NVIDIA DLSS para a sua placa de vídeo"}},
-{L"Your graphics card ({0}) can use NVIDIA DLSS: the game renders below the resolution and AI rebuilds the image, sharper and faster.", {
-    L"您的显卡（{0}）可以使用 NVIDIA DLSS：游戏以低于输出的分辨率渲染，再由 AI 重建画面，更清晰、更流畅。",
-    L"आपका ग्राफ़िक्स कार्ड ({0}) NVIDIA DLSS इस्तेमाल कर सकता है: गेम कम रिज़ॉल्यूशन पर रेंडर होता है और AI छवि को फिर से बनाता है, ज़्यादा साफ़ और तेज़।",
-    L"Tu tarjeta gráfica ({0}) puede usar NVIDIA DLSS: el juego se renderiza por debajo de la resolución y la IA reconstruye la imagen, más nítida y más rápida.",
-    L"Votre carte graphique ({0}) peut utiliser NVIDIA DLSS : le jeu est rendu sous la résolution et l'IA reconstruit l'image, plus nette et plus rapide.",
-    L"A sua placa de vídeo ({0}) pode usar o NVIDIA DLSS: o jogo é renderizado abaixo da resolução e a IA reconstrói a imagem, mais nítida e mais rápida."}},
-{L"NVIDIA's DLSS library is not part of the port. The launcher downloads it ({0}) from NVIDIA's own repository (github.com/NVIDIA/DLSS) and checks it. It is NVIDIA's software, under NVIDIA's license: by downloading it you accept that license.", {
-    L"NVIDIA 的 DLSS 库不包含在本移植中。启动器会从 NVIDIA 官方仓库（github.com/NVIDIA/DLSS）下载它（{0}）并进行校验。它是 NVIDIA 的软件，受 NVIDIA 许可协议约束：下载即表示您接受该许可协议。",
-    L"NVIDIA की DLSS लाइब्रेरी इस पोर्ट का हिस्सा नहीं है। लॉन्चर इसे ({0}) NVIDIA के अपने रिपॉज़िटरी (github.com/NVIDIA/DLSS) से डाउनलोड करता है और जाँचता है। यह NVIDIA का सॉफ़्टवेयर है, NVIDIA के लाइसेंस के तहत: इसे डाउनलोड करके आप वह लाइसेंस स्वीकार करते हैं।",
-    L"La biblioteca DLSS de NVIDIA no forma parte del port. El launcher la descarga ({0}) del repositorio oficial de NVIDIA (github.com/NVIDIA/DLSS) y la comprueba. Es software de NVIDIA, bajo la licencia de NVIDIA: al descargarla aceptas esa licencia.",
-    L"La bibliothèque DLSS de NVIDIA ne fait pas partie du portage. Le lanceur la télécharge ({0}) depuis le dépôt officiel de NVIDIA (github.com/NVIDIA/DLSS) et la vérifie. C'est un logiciel de NVIDIA, sous la licence de NVIDIA : en la téléchargeant, vous acceptez cette licence.",
-    L"A biblioteca DLSS da NVIDIA não faz parte do port. O launcher a baixa ({0}) do repositório oficial da NVIDIA (github.com/NVIDIA/DLSS) e a confere. É um software da NVIDIA, sob a licença da NVIDIA: ao baixá-la você aceita essa licença."}},
-{L"Accept and download", {L"接受并下载", L"स्वीकार करें और डाउनलोड करें", L"Aceptar y descargar", L"Accepter et télécharger", L"Aceitar e baixar"}},
-{L"Read the license", {L"阅读许可协议", L"लाइसेंस पढ़ें", L"Leer la licencia", L"Lire la licence", L"Ler a licença"}},
-{L"Not now", {L"暂不", L"अभी नहीं", L"Ahora no", L"Pas maintenant", L"Agora não"}},
-{L"Downloading NVIDIA DLSS…", {L"正在下载 NVIDIA DLSS…", L"NVIDIA DLSS डाउनलोड हो रहा है…", L"Descargando NVIDIA DLSS…", L"Téléchargement de NVIDIA DLSS…", L"Baixando o NVIDIA DLSS…"}},
-{L"NVIDIA DLSS is ready", {L"NVIDIA DLSS 已就绪", L"NVIDIA DLSS तैयार है", L"NVIDIA DLSS está listo", L"NVIDIA DLSS est prêt", L"O NVIDIA DLSS está pronto"}},
-{L"DLSS is on: the game renders below the resolution and the image is rebuilt with AI. You can turn it off or change its quality in Settings > Video.", {
-    L"DLSS 已开启：游戏以低于输出的分辨率渲染，并由 AI 重建画面。可在“设置 > 视频”中关闭或更改其质量。",
-    L"DLSS चालू है: गेम कम रिज़ॉल्यूशन पर रेंडर होता है और AI छवि को फिर से बनाता है। आप इसे सेटिंग्स > वीडियो में बंद कर सकते हैं या इसकी गुणवत्ता बदल सकते हैं।",
-    L"DLSS está activado: el juego se renderiza por debajo de la resolución y la IA reconstruye la imagen. Puedes desactivarlo o cambiar su calidad en Configuración > Vídeo.",
-    L"DLSS est activé : le jeu est rendu sous la résolution et l'IA reconstruit l'image. Vous pouvez le désactiver ou changer sa qualité dans Paramètres > Vidéo.",
-    L"O DLSS está ligado: o jogo é renderizado abaixo da resolução e a IA reconstrói a imagem. Você pode desligá-lo ou mudar a qualidade em Configurações > Vídeo."}},
-{L"The download failed", {L"下载失败", L"डाउनलोड विफल रहा", L"La descarga falló", L"Le téléchargement a échoué", L"O download falhou"}},
-{L"Try again", {L"重试", L"फिर से कोशिश करें", L"Reintentar", L"Réessayer", L"Tentar de novo"}},
-{L"Close", {L"关闭", L"बंद करें", L"Cerrar", L"Fermer", L"Fechar"}},
-{L"The downloaded file is not the expected DLSS library (its checksum does not match).", {
-    L"下载的文件不是预期的 DLSS 库（校验值不符）。",
-    L"डाउनलोड की गई फ़ाइल अपेक्षित DLSS लाइब्रेरी नहीं है (उसका चेकसम मेल नहीं खाता)।",
-    L"El archivo descargado no es la biblioteca DLSS esperada (su suma de comprobación no coincide).",
-    L"Le fichier téléchargé n'est pas la bibliothèque DLSS attendue (sa somme de contrôle ne correspond pas).",
-    L"O arquivo baixado não é a biblioteca DLSS esperada (o checksum não confere)."}},
-{L"The file could not be saved.", {L"无法保存文件。", L"फ़ाइल सहेजी नहीं जा सकी।", L"No se pudo guardar el archivo.", L"Le fichier n'a pas pu être enregistré.", L"Não foi possível salvar o arquivo."}},
-{L"This port was started by RecompLauncher, which keeps it up to date: its updates are installed there.", {
-    L"本移植由 RecompLauncher 启动，它会让移植保持最新：更新在那里安装。",
-    L"यह पोर्ट RecompLauncher से शुरू हुआ है, जो इसे अपडेट रखता है: इसके अपडेट वहीं इंस्टॉल होते हैं।",
-    L"Este port se abrió desde RecompLauncher, que lo mantiene actualizado: sus actualizaciones se instalan allí.",
-    L"Ce portage a été lancé par RecompLauncher, qui le tient à jour : ses mises à jour s'installent là-bas.",
-    L"Este port foi aberto pelo RecompLauncher, que o mantém atualizado: as atualizações são instaladas por lá."}},
-{L"Buy me a coffee", {L"请我喝杯咖啡", L"मुझे एक कॉफ़ी पिलाएँ", L"Invítame a un café", L"Offrez-moi un café", L"Me pague um café"}},
-{L"Ⓐ / Enter  Open the page        Ⓑ / Esc  Back", {L"Ⓐ / Enter  打开页面        Ⓑ / Esc  返回",
-    L"Ⓐ / Enter  पेज खोलें        Ⓑ / Esc  वापस", L"Ⓐ / Enter  Abrir la página        Ⓑ / Esc  Volver",
-    L"Ⓐ / Entrée  Ouvrir la page        Ⓑ / Échap  Retour", L"Ⓐ / Enter  Abrir a página        Ⓑ / Esc  Voltar"}},
-};
+static int g_lang = find_language(L"en-US");
 
-static int g_lang = LANG_EN;
+// Arabic: each line marked as right-to-left text (RLE ... PDF), so its words, numbers and Latin
+// names come in the right order; the menu's layout stays as it is.
+static std::wstring rtl(const std::wstring& s)
+{
+    std::wstring out = L"\u202B";
+    for (wchar_t c : s) {
+        if (c == L'\n') out += L"\u202C\n\u202B";
+        else out += c;
+    }
+    return out + L"\u202C";
+}
 
 // The text in the menu's language (English when an entry is missing).
 static std::wstring T(const wchar_t* english)
 {
-    if (g_lang == LANG_EN) return english;
-    auto it = kStrings.find(english);
-    return it == kStrings.end() ? english : it->second.t[g_lang - 1];
+    const Strings* strings = kLangs[g_lang].strings;
+    if (!strings) return english;
+    auto it = strings->find(english);
+    if (it == strings->end()) return english;
+    return std::wstring(kLangs[g_lang].code) == L"ar" ? rtl(it->second) : it->second;
 }
 
 // {0}, {1}, ... replaced by the arguments.

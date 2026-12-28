@@ -35,7 +35,7 @@ Get the latest `CGPS4Recomp-v<version>-Windows-x64.zip` from the
 
 The zip brings everything the port needs, Python included, but no game data. On first run:
 
-1. Unzip anywhere, start **`Concrete Genie.exe`** and pick the menu language.
+1. Unzip anywhere, start **`Concrete Genie.exe`** and pick the language (the menus' and the game's).
 2. **Install package (PKG)**: choose your own game's .pkg, then (optionally) the update's and the
    add-ons'. The launcher recognises each package's type itself.
 3. **Start**. Start the same program to play again.
@@ -71,7 +71,10 @@ can, a screenshot (F12).
 - **Launcher** in the style of the PS4 home screen: the game's own icon and background, install
   packages (game, update, add-ons) straight from their .pkg files, video / sound / controller
   settings with hardware detection, port updates with their release notes. Keyboard, mouse and
-  controller. Menus in English, 简体中文, हिन्दी, Español, Français and Português.
+  controller.
+- **27 languages**, the game's own: one choice (launcher: Settings > Language) sets the menus and the
+  game's text, and its voices where the game has them in that language. Every copy of the game takes all
+  of them, the American and the European one alike.
 - **Game versions**: 01.00 (the base game) and 01.07 (its update). With the update installed the
   game can still start as 01.00 (launcher: Settings > Game > Game version).
 - **Frame rate**: 60 FPS by default (the PS4 runs the game at 30), or 30 / 40 / 50.

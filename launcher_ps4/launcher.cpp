@@ -119,17 +119,12 @@ static void find_port()
     g_config = launcher_get(L"Config", g_data_dir + L"\\cgps4.ini");
 }
 
-// The menu language: [UI] Language= in launcher_ps4.ini (a code from kLangs); English until chosen.
+// The language of the menus and of the game: language= in the game's config (a code from kLangs).
+// Before 0.1.1 it was the menus' only, [UI] Language= in launcher_ps4.ini: that choice is carried
+// over, except pt, which was Brazilian. English until chosen.
 static const wchar_t* g_locale = L"en-us";
 static bool g_lang_chosen = false;
 
-static void load_language()
-{
-    std::wstring code = launcher_get(L"Language", L"", L"UI");
-    for (int i = 0; i < LANG_COUNT; ++i)
-        if (code == kLangs[i].code) { g_lang = i; g_lang_chosen = true; }
-    g_locale = kLangs[g_lang].locale;
-}
 
 // The game's settings file: key=value lines (run.py and the runtime read it). Edits keep the
 // other lines and comments as they are.
@@ -191,6 +186,18 @@ static void cfg_set(const std::wstring& key, const std::wstring& value)
         fclose(f);
     }
     g_cfg[key] = value;
+}
+
+static void load_language()
+{
+    int lang = find_language(cfg(L"language", L""));
+    if (lang < 0) {
+        std::wstring old = launcher_get(L"Language", L"", L"UI");
+        lang = find_language(old == L"pt" ? L"pt-BR" : old);
+        if (lang >= 0) cfg_set(L"language", kLangs[lang].code);
+    }
+    if (lang >= 0) { g_lang = lang; g_lang_chosen = true; }
+    g_locale = kLangs[g_lang].locale;
 }
 
 // ------------------------------------------------------------------ games
@@ -444,19 +451,17 @@ static void build_settings()
         }});
     g_sections.push_back(game);
 
-    // The menu language: stored in launcher_ps4.ini, not in the game's config.
-    Section lang{0xE774, T(L"Language"), T(L"Menu language"), {}};
-    Setting ls{L"@language", T(L"Menu language"), L"en",
-        T(L"The language of these menus. The game keeps its own language setting."), {}, nullptr};
+    // One language for the menus and the game.
+    Section lang{0xE774, T(L"Language"), T(L"Launcher and game language"), {}};
+    Setting ls{L"language", T(L"Launcher and game language"), L"en-US",
+        T(L"Applies to these menus and to the game."), {}, nullptr};
     for (auto& l : kLangs) ls.choices.push_back({l.code, l.name});
     lang.items.push_back(ls);
     g_sections.push_back(lang);
 }
 
-// "@language" lives in the launcher's own ini; every other key in the game's config.
 static std::wstring setting_get(const Setting& s)
 {
-    if (s.key == L"@language") return kLangs[g_lang].code;
     return cfg(s.key, s.def);
 }
 
@@ -1324,10 +1329,10 @@ static void set_language(int lang, bool save)
     g_lang = lang;
     g_locale = kLangs[lang].locale;
     if (save) {
-        WritePrivateProfileStringW(L"UI", L"Language", kLangs[lang].code, g_launcher_ini.c_str());
+        cfg_set(L"language", kLangs[lang].code);
         g_lang_chosen = true;
     }
-    // The text formats carry the locale (line breaking, CJK/Devanagari shaping): made again.
+    // The text formats carry the locale (line breaking, CJK forms): made again.
     for (auto** f : {&f_tiny, &f_small, &f_body, &f_item, &f_title, &f_big, &f_clock, &f_icon, &f_icon_big, &f_icon_small})
         if (*f) { (*f)->Release(); *f = nullptr; }
     create_formats();
@@ -1669,7 +1674,7 @@ static void draw_home(float t, float dt)
     text(hints, f_small, 70, 660, 1100, 24);
     if (g_games.empty()) {
         white(0.85f);
-        text(T(L"No game installed yet: choose \"Install package\" and select the game's PKG."), f_body, 70, 460, 900, 30);
+        text(T(L"No game installed yet: choose \"Install package\" and select the game's PKG."), f_body, 70, 570, 1100, 60);
     }
 }
 
@@ -1812,30 +1817,45 @@ static void draw_settings(float t, float dt)
     text(T(L"Ⓐ / Enter  Select        Ⓑ / Esc  Back"), f_small, 70, 660, 1100, 24);
 }
 
+// A list longer than the screen goes in columns, read downwards.
+static int choice_rows(int n) { return n > 10 ? (n + 2) / 3 : n; }
+
+// Moves in such a list: up and down through all of it, left and right between its columns.
+static void move_choice(int& i, int n, Key k)
+{
+    int rows = choice_rows(n);
+    if (k == K_UP) i = (i + n - 1) % n;
+    else if (k == K_DOWN) i = (i + 1) % n;
+    else if (k == K_LEFT && i >= rows) i -= rows;
+    else if (k == K_RIGHT && i + rows < n) i += rows;
+}
+
 static void draw_choice()
 {
     color(0, 0, 0, 0.55f);
     g_rt->FillRectangle(D2D1::RectF(-400, -400, 1680, 1120), g_brush);
     hit_modal([] { on_key(K_BACK); });   // a click outside closes it
     const Setting& s = g_sections[g_sec].items[g_item];
-    float row_h = 50, w = 620, h = 110 + row_h * s.choices.size(), x = (1280 - w) / 2, y = (720 - h) / 2;
+    int n = (int)s.choices.size(), rows = choice_rows(n), cols = (n + rows - 1) / rows;
+    float row_h = 50, w = cols > 1 ? 1000.0f : 620.0f, h = 110 + row_h * rows, x = (1280 - w) / 2, y = (720 - h) / 2;
+    float cell = (w - 40) / cols;
     draw_panel(x, y, w, h);
     white(1);
     text(s.label, f_item, x + 30, y + 22, w - 60, 34);
     std::wstring cur = setting_get(s);
-    for (int i = 0; i < (int)s.choices.size(); ++i) {
-        float ry = y + 72 + i * row_h;
+    for (int i = 0; i < n; ++i) {
+        float rx = x + 20 + i / rows * cell, ry = y + 72 + i % rows * row_h, rw = cell - (cols > 1 ? 6 : 0);
         bool sel = i == g_choice;
-        hit(x + 20, ry, w - 40, row_h - 6, [i] { g_choice = i; }, [i] { g_choice = i; on_key(K_OK); });
-        if (sel) { white(0.95f); fill(x + 20, ry, w - 40, row_h - 6, 3); }
+        hit(rx, ry, rw, row_h - 6, [i] { g_choice = i; }, [i] { g_choice = i; on_key(K_OK); });
+        if (sel) { white(0.95f); fill(rx, ry, rw, row_h - 6, 3); }
         float c = sel ? 0.05f : 1.0f;
         color(c, sel ? 0.10f : 1.0f, sel ? 0.25f : 1.0f, 1);
         // The radio mark of the stored value.
-        D2D1_ELLIPSE e = D2D1::Ellipse(D2D1::Point2F(x + 46, ry + (row_h - 6) / 2), 9, 9);
+        D2D1_ELLIPSE e = D2D1::Ellipse(D2D1::Point2F(rx + 26, ry + (row_h - 6) / 2), 9, 9);
         g_rt->DrawEllipse(e, g_brush, 2);
         if (s.choices[i].value == cur) g_rt->FillEllipse(D2D1::Ellipse(e.point, 5, 5), g_brush);
         f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        text(s.choices[i].label, f_body, x + 70, ry, w - 100, row_h - 6);
+        text(s.choices[i].label, f_body, rx + 50, ry, rw - 54, row_h - 6);
         f_body->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     }
 }
@@ -2233,26 +2253,27 @@ static void draw_toast()
     text(body, f_tiny, x + 60, y + 40, w - 76, 40);
 }
 
-// First start: the menu language, each name in its own language; the title follows the focus.
-static int g_lang_pick = 0;
+// First start: the language, each name in its own language; the title follows the focus.
+static int g_lang_pick = g_lang;
 static void draw_language(float t)
 {
     draw_ambient(t, 1);
-    float row_h = 54, w = 560, h = 120 + row_h * LANG_COUNT, x = (1280 - w) / 2, y = (720 - h) / 2;
+    int rows = choice_rows(LANG_COUNT), cols = (LANG_COUNT + rows - 1) / rows;
+    float row_h = 52, w = 1000, h = 104 + row_h * rows, x = (1280 - w) / 2, y = 60, cell = (w - 40) / cols;
     draw_panel(x, y, w, h);
     white(1);
     glyph(0xE774, f_icon_small, x + 24, y + 22, 40, 40);
-    text(T(L"Choose the menu language"), f_item, x + 74, y + 26, w - 100, 34);
+    text(T(L"Choose the language"), f_item, x + 74, y + 26, w - 100, 34);
     for (int i = 0; i < LANG_COUNT; ++i) {
-        float ry = y + 84 + i * row_h;
+        float rx = x + 20 + i / rows * cell, ry = y + 84 + i % rows * row_h;
         bool sel = i == g_lang_pick;
-        hit(x + 20, ry, w - 40, row_h - 6, [i] {
+        hit(rx, ry, cell - 6, row_h - 6, [i] {
             if (g_lang_pick != i) { g_lang_pick = i; set_language(i, false); }
         }, [] { on_key(K_OK); });
-        if (sel) { white(0.95f); fill(x + 20, ry, w - 40, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, 1); }
+        if (sel) { white(0.95f); fill(rx, ry, cell - 6, row_h - 6, 3); color(0.04f, 0.10f, 0.25f, 1); }
         else white(0.92f);
         f_item->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        text(kLangs[i].name, f_item, x + 44, ry, w - 90, row_h - 6);
+        text(kLangs[i].name, f_item, rx + 20, ry, cell - 30, row_h - 6);
         f_item->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
     }
     white(0.65f);
@@ -2400,8 +2421,8 @@ static void on_key(Key k)
         return;
     }
     case Mode::Language:
-        if (k == K_UP || k == K_DOWN) {
-            g_lang_pick = (g_lang_pick + (k == K_UP ? LANG_COUNT - 1 : 1)) % LANG_COUNT;
+        if (k == K_UP || k == K_DOWN || k == K_LEFT || k == K_RIGHT) {
+            move_choice(g_lang_pick, LANG_COUNT, k);
             set_language(g_lang_pick, false);   // a preview: the title in the focused language
         } else if (k == K_OK) {
             set_language(g_lang_pick, true);
@@ -2457,14 +2478,13 @@ static void on_key(Key k)
     case Mode::Choice: {
         const Setting& s = g_sections[g_sec].items[g_item];
         int n = (int)s.choices.size();
-        if (k == K_UP) g_choice = (g_choice + n - 1) % n;
-        else if (k == K_DOWN) g_choice = (g_choice + 1) % n;
-        else if (k == K_OK) {
-            if (s.key == L"@language") set_language(g_choice, true);
+        if (k == K_OK) {
+            if (s.key == L"language") set_language(g_choice, true);
             else cfg_set(s.key, s.choices[g_choice].value);
             g_mode = Mode::Settings;
         }
         else if (k == K_BACK) g_mode = Mode::Settings;
+        else move_choice(g_choice, n, k);
         return;
     }
     case Mode::Settings: {
@@ -2671,9 +2691,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     find_port();
+    load_config();
     load_language();
     detect_system();
-    load_config();
     scan_games();
     build_settings();
     D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, &g_d2d);

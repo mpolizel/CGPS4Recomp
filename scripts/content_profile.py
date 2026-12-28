@@ -3,6 +3,7 @@ import argparse
 import json
 import struct
 from pathlib import Path
+import game_language
 from prepare import sfo
 
 
@@ -22,11 +23,14 @@ def installed_addons(folder, title_id):
     return labels[:64]
 
 
-def prepare(game, out, sku='full', addons=None):
+def prepare(game, out, sku='full', addons=None, language=''):
     values=sfo((game/'sce_sys/param.sfo').read_bytes())
     params=[values.get(f'USER_DEFINED_PARAM_{i}',0) for i in range(1,5)]
     if any(type(v) is not int or not 0<=v<=0xffffffff for v in params):
         raise ValueError('invalid user-defined parameter')
+    if language:
+        own=params[0]; params[0]=game_language.region(language,own)
+        print(f'Game language: {language}'+(f' (region {params[0]} instead of {own})' if params[0]!=own else ''))
     labels=installed_addons(addons,values.get('TITLE_ID'))
     profile=dict(title_id=values.get('TITLE_ID'),sku=sku,sku_source='explicit probe setting',
                  user_params=params, installed_addons=labels,boot_attr=0)
@@ -46,4 +50,5 @@ if __name__=='__main__':
     p.add_argument('--out',type=Path,default=Path(__file__).resolve().parent.parent/'out')
     p.add_argument('--sku',choices=['full','trial'],default='full')
     p.add_argument('--addons',type=Path,help='folder of unpacked add-ons (<TITLE_ID>-DLC)')
-    a=p.parse_args();prepare(a.game,a.out,a.sku,a.addons)
+    p.add_argument('--language',default='',help='UE4 culture code (game_language.py)')
+    a=p.parse_args();prepare(a.game,a.out,a.sku,a.addons,a.language)

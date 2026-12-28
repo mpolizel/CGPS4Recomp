@@ -14,7 +14,7 @@ Start
 1. Extract this folder anywhere, for example C:\Games\CGPS4Recomp (not inside the zip).
 2. Open "Concrete Genie.exe". If Windows shows "Windows protected your PC", click More info,
    then Run anyway (the program is not signed).
-3. Pick the menu language.
+3. Pick the language: it sets the menus and the game.
 4. Install package (PKG): choose the game's .pkg, then the update's and the add-ons'. The
    launcher checks each package first and tells you when it is not the one this port expects
    (another game or region, a damaged or incomplete download, not enough space).

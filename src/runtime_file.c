@@ -252,10 +252,9 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     Listing *dir=NULL;
     if (!fstat(host,&s) && S_ISDIR(s.st_mode)) dir=list_directory(path);
 #endif
-    /* GOW3_FILE_TRACE=1: every file the game opens (mod and pak override checks). */
+    /* GOW3_FILE_TRACE=1 (2: reads too): every file the game opens (mod and pak override checks). */
     static int file_trace=-1;
-    if (file_trace<0) { const char *t=getenv("GOW3_FILE_TRACE"); file_trace=t && t[0]=='1'; }
-    if (file_trace) printf("Runtime: open(%s)%s\n",guest,dir ? " [directory]" : "");
+    if (file_trace<0) { const char *t=getenv("GOW3_FILE_TRACE"); file_trace=t && (t[0]=='1' || t[0]=='2'); }
     pthread_mutex_lock(&lock);
     int fd=-1;
     for (int i=3;i<MAX_FILES;++i) if (!files[i].used) { fd=i; break; }
@@ -264,6 +263,7 @@ static int64_t do_open(const char *guest,int flags,int mode) {
     snprintf(files[fd].path,sizeof(files[fd].path),"%s",guest);
     ++opens;
     pthread_mutex_unlock(&lock);
+    if (file_trace) printf("Runtime: open(%s)%s -> fd %d\n",guest,dir ? " [directory]" : "",fd);
     if (audio_trace() && strstr(guest,"sound/")) printf("Audio trace: open(%s) -> fd %d, %lld bytes\n",guest,fd,(long long)s.st_size);
     const char *mod_trace=getenv("GOW3_MOD_TRACE"), *mod_root=getenv("GOW3_MODS_DIR");
     if (mod_trace && mod_trace[0]=='1' && mod_root) {
@@ -327,6 +327,10 @@ static int64_t do_pread(int fd,void *buffer,uint64_t size,int64_t offset) {
     if (h<0) return -EBADF;
     touch_for_write(buffer,size);
     ssize_t n=pread(h,buffer,size,offset);
+    /* GOW3_FILE_TRACE=2: also where in the paks the game reads (which files, by the pak's index). */
+    static int read_trace=-1;
+    if (read_trace<0) { const char *t=getenv("GOW3_FILE_TRACE"); read_trace=t && t[0]=='2'; }
+    if (read_trace) printf("Runtime: pread(fd %d, %llu @%lld)\n",fd,(unsigned long long)size,(long long)offset);
     if (n<0) { if (audio_trace()) printf("Audio trace: pread(fd %d, %llu @%lld) failed, errno %d\n",fd,(unsigned long long)size,(long long)offset,errno); return -errno; }
     __atomic_add_fetch(&reads,1,__ATOMIC_RELAXED); __atomic_add_fetch(&bytes_read,(uint64_t)n,__ATOMIC_RELAXED);
     return n;

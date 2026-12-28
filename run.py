@@ -153,6 +153,13 @@ def main():
         env.setdefault('GOW3_PAD_STICK_GYRO', ini_values['pad_stick_gyro'].strip())
     if ini_values.get('mouse_sensitivity', '').strip().isdigit():
         env.setdefault('GOW3_MOUSE_SENSITIVITY', ini_values['mouse_sensitivity'].strip())
+    # The game's language (the launcher's Language setting); unset: English, as before 0.1.1.
+    import game_language
+    language = ini_values.get('language', '').strip()
+    if language in game_language.CODES:
+        env.setdefault('GOW3_LANGUAGE', str(game_language.CODES[language]))
+    else:
+        language = ''
     # Presentation settings (launcher > Performance > Presentation); derived, so an in-game
     # restart takes the new values.
     trace = PORT / 'user' / 'logs' / 'flip-trace.csv'
@@ -391,7 +398,7 @@ def main():
         # Exports of the linked modules, for sceKernelLoadStartModule / sceKernelDlsym.
         env['GOW3_MODULE_EXPORTS'] = str(out / 'module_exports.txt')
         run_script('content_profile.py', game, '--out', out, '--sku', env.get('GOW3_CONTENT_SKU', 'full'),
-                   '--addons', addons)
+                   '--addons', addons, '--language', language)
 
         from patches import (eboot_matches, game_app_version, game_profile, game_title_id,
                              patch_requirements, selected_patches)
