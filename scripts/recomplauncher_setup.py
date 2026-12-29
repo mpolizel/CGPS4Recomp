@@ -134,6 +134,17 @@ def link_folder(row, folder, target, lo, hi):
     tmp.rename(target)
 
 
+def mark_linked(data, games):
+    """Makes <data>/linked while the game, the update or the DLC is a link to a folder the player
+    picked. recomplauncher.json looks for it, so RecompLauncher doesn't offer to delete that folder."""
+    marker = data / 'linked'
+    targets = [games / SLOT, games / f'{SLOT}-UPDATE', *games.glob(f'{SLOT}-DLC/*')]
+    if any(is_link(t) for t in targets):
+        marker.mkdir(exist_ok=True)
+    elif marker.is_dir():
+        marker.rmdir()
+
+
 def place_folder(row, folder, games, lo, hi):
     folder = Path(folder)
     sfo = backend.read_sfo(folder)
@@ -220,6 +231,7 @@ def main(argv):
             # Run without the copy (RecompLauncher's keeps_copy) and nothing kept: it's needed again.
             raise WrongInput('game', 'The game set up before is gone (a linked folder that was moved or '
                                      'deleted?). Choose your copy of Concrete Genie again.')
+        mark_linked(Path(args['data']), games)
     except WrongInput as w:
         say(f'wrong-input {w.row} {w.reason}')
         return 1
