@@ -231,7 +231,10 @@
     }
   ],
   "folders": {
-    "game": [{ "path": "{data}/games" }]
+    "game": [
+      { "path": "{data}/linked", "if": "{data}/linked" },
+      { "path": "{data}/games" }
+    ]
   },
   "looks": { "graphics": "vulkan" },
   "system": {
