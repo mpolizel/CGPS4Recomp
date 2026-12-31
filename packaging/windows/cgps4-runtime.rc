@@ -1,4 +1,4 @@
 #include <winuser.h>
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "cgps4-runtime.manifest"
 // The first icon is the one Explorer and the game window show.
-1 ICON "ps4.ico"
+1 ICON "rs4.ico"

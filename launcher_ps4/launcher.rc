@@ -1,4 +1,4 @@
 #include <windows.h>
 1 RT_MANIFEST "launcher.manifest"
-// The PS4 icon: Explorer, the taskbar and the window show it.
-APPICON ICON "../packaging/windows/ps4.ico"
+// The "RS4" icon: Explorer, the taskbar and the window show it.
+APPICON ICON "../packaging/windows/rs4.ico"
