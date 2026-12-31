@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <functional>
 #include <unordered_map>
 #include <shared_mutex>
@@ -160,6 +161,15 @@ public:
 
     const ComputePipeline* GetComputePipeline();
 
+    /// gow3: GPU thread, before anything that lets guest memory change (a fence, a memory write,
+    /// the end of a command buffer): waits for the shader translations still reading it.
+    void WaitCaptures() {
+        if (captures_running.load(std::memory_order_acquire)) {
+            WaitCapturesSlow();
+        }
+    }
+    void WaitCapturesSlow();
+
     using Result = std::tuple<const Shader::Info*, vk::ShaderModule,
                               std::optional<Shader::Gcn::FetchShaderData>, u64>;
     Result GetProgram(PipelineSelection& sel, Shader::HwStage stage, Shader::SwStage l_stage,
@@ -187,7 +197,7 @@ private:
                      const Shader::ShaderParams& params, Shader::RuntimeInfo runtime_info,
                      Shader::Backend::Bindings binding, size_t permutation, bool initial,
                      std::optional<Shader::StageSpecialization> specialization = {});
-    void PublishShaders(bool wait = false);
+    void PublishShaders(bool wait = false, bool force = false);
     void PublishGraphics(bool wait = false);
     void FinishCompilations();
     void SeedWorkerCaches();
@@ -230,6 +240,10 @@ private:
     Shader::Pools pools;
     CompilerPool<Shader::Pools> compiler_pools{8};
     std::unique_ptr<AsyncCompiler> compiler, capture_compiler;
+    std::atomic<u32> captures_running{0}; ///< translations still reading guest memory
+    u32 captures_at_once = 0;             ///< at most this many of them
+    u64 frame_capture_ns = 0;             ///< GPU thread waited for them since the last flip
+    u64 seen_shader_results = 0, seen_graphics_results = 0; ///< AsyncCompiler::Finished()
     std::vector<vk::UniquePipelineCache> worker_pipeline_caches;
     bool worker_caches_seeded = false;
     /// gow3: GOW3_PARALLEL_WARMUP: WarmUp builds the cached pipelines on these threads.

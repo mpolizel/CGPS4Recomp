@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstdio>
+#include <exception>
 #include <utility>
 #include <cstring>
 #include <mutex>
@@ -23,6 +24,7 @@
 #include "shader_recompiler/info.h"
 #include "shader_recompiler/recompiler.h"
 #include "shader_recompiler/runtime_info.h"
+#include "gow3_flip_trace.h"
 #include "gow3_settings.h"
 #include "video_core/amdgpu/liverpool.h"
 #include "video_core/cache_storage.h"
@@ -56,6 +58,7 @@ struct AsyncShaderCompilation {
     vk::ShaderModule module{};
     size_t permutation{};
     bool initial{};
+    std::exception_ptr capture_error;
     ~AsyncShaderCompilation() {
         ir.reset();
         if (pools) {
@@ -403,13 +406,14 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
     // (Gow3Settings::async_shaders, GOW3_ASYNC_SHADERS at start).
     {
         const auto count = std::clamp(Gow3Threads::Available() / 2, 1u, 6u);
-        const auto capture_count = std::min(2u, std::max(1u, Gow3Threads::Available() / 4));
+        const auto capture_count = std::clamp(Gow3Threads::Available() / 2, 1u, 6u);
         for (unsigned i = 0; i < count; ++i) {
             auto [result, worker_cache] = instance.GetDevice().createPipelineCacheUnique({});
             ASSERT_MSG(result == vk::Result::eSuccess, "Failed to create compiler pipeline cache");
             worker_pipeline_caches.push_back(std::move(worker_cache));
         }
-        capture_compiler = std::make_unique<AsyncCompiler>(capture_count, 8, [](unsigned index) {
+        captures_at_once = capture_count * 2;
+        capture_compiler = std::make_unique<AsyncCompiler>(capture_count, 64, [](unsigned index) {
             Common::SetCurrentThreadName(("gow3:ShaderCapture" + std::to_string(index)).c_str());
             Common::SetCurrentThreadPriority(Common::ThreadPriority::High);
         });
@@ -449,9 +453,23 @@ struct PhaseTimer {
     }
     ~PhaseTimer() { Stop(); }
 };
+/// GOW3_FLIP_TRACE: work that held the GPU thread, as a row "stall_<what>" with its microseconds.
+struct StallNote {
+    const char* what;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~StallNote() {
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(
+                            std::chrono::steady_clock::now() - start).count();
+        if (us >= 200) {
+            Gow3FlipTrace::Note(what, us);
+        }
+    }
+};
 struct CompileTimer {
+    const char* what;
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
     ~CompileTimer() {
+        StallNote note{what, start};
         g_gow3_compile_ns += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                    std::chrono::steady_clock::now() - start)
                                    .count());
@@ -466,7 +484,20 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
                                  Shader::Backend::Bindings binding, size_t permutation,
                                  bool initial,
                                  std::optional<Shader::StageSpecialization> specialization) {
-    if (!compiler->HasCapacity()) {
+    // gow3: GOW3_PARALLEL_CAPTURE=0: wait for each translation, and no limit per frame, as before.
+    static const bool parallel = [] {
+        const char* env = std::getenv("GOW3_PARALLEL_CAPTURE");
+        return !env || env[0] != '0';
+    }();
+    // A new scene asks for hundreds of shaders in one frame. Only a few run at once and, after
+    // 6 ms of waiting, the rest is asked for again by the next frame's draws: they show up over
+    // some tenths of a second (they wait for their pipelines anyway) and the game keeps its pace.
+    constexpr u64 FrameBudgetNs = 6'000'000;
+    if (parallel && (captures_running.load(std::memory_order_relaxed) >= captures_at_once ||
+                     frame_capture_ns >= FrameBudgetNs)) {
+        return false;
+    }
+    if (!compiler->HasCapacity() || !capture_compiler->HasCapacity()) {
         return false;
     }
     if (std::getenv("GOW3_SHADER_TRACE")) {
@@ -500,42 +531,10 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
     }
     build->pool_cache = &compiler_pools;
     snapshot.Stop();
-    AsyncJob<bool> capture_job;
-    if (!capture_job.Start(*capture_compiler, [this, build, binding] {
-        PhaseTimer capture{g_gow3_capture_ns};
-        auto [pools, reused] = compiler_pools.Acquire();
-        build->pools = std::move(pools);
-        if (reused) {
-            ++g_gow3_pool_reuses;
+    auto compile = build->job.Prepare([this, build] {
+        if (build->capture_error) {
+            std::rethrow_exception(build->capture_error);
         }
-        // gow3: the GPU thread waits until all guest reads and specialization are captured.
-        // gow3: passes may change the runtime info while translating (clip distance emulation adds
-        // a fragment input); the key is the draw's own runtime info, or no later draw matches it.
-        const Shader::RuntimeInfo key_runtime = build->runtime;
-        build->ir.emplace(Shader::TranslateProgram(build->code, *build->pools, build->info,
-                                                   build->runtime, profile));
-        build->spec = Shader::StageSpecialization(build->info, key_runtime, profile, binding);
-        build->fetch.Capture(build->info);
-        return true;
-    })) {
-        return false;
-    }
-    {
-        PhaseTimer waiting{g_gow3_guest_wait_ns};
-        capture_job.Wait();
-    }
-    if (!capture_job.Poll()) {
-        if (initial) {
-            program.compilation_failed = true;
-        } else {
-            specialization->info = &program.info;
-            program.failed_permutations.push_back(std::move(*specialization));
-        }
-        LOG_ERROR(Render_Vulkan, "gow3: shader {:#x}/{} capture failed: {}", params.hash,
-                  permutation, capture_job.Error());
-        return false;
-    }
-    const bool queued = build->job.Start(*compiler, [this, build] {
         PhaseTimer compile{g_gow3_async_ns};
         Shader::Gcn::ScopedFetchShaderSnapshot snapshot{build->fetch};
         auto spv = Shader::Backend::SPIRV::EmitSPIRV(profile, build->runtime, *build->ir,
@@ -550,15 +549,74 @@ bool PipelineCache::QueueShader(Program& program, HwStage stage, SwStage l_stage
         build->ir.reset();
         compiler_pools.Recycle(std::move(build->pools));
         return build;
-    }, true);
-    if (queued) {
-        program.pending = std::move(build);
-        pending_programs.push_back(&program);
+    });
+    // gow3: the translation reads guest memory (resource tables, the fetch shader), which holds
+    // until the command stream lets the game reuse it. So the GPU thread goes on with the next
+    // draws and waits only there (WaitCaptures): the hundreds of shaders of a scene that comes
+    // into view are translated side by side instead of one after the other, each one waited for
+    // (frames of 50-150 ms).
+    captures_running.fetch_add(1, std::memory_order_relaxed);
+    const bool queued = capture_compiler->Submit([this, build, binding, compile] {
+        try {
+            PhaseTimer capture{g_gow3_capture_ns};
+            auto [pools, reused] = compiler_pools.Acquire();
+            build->pools = std::move(pools);
+            if (reused) {
+                ++g_gow3_pool_reuses;
+            }
+            // gow3: the GPU thread waits until all guest reads and specialization are captured.
+            // gow3: passes may change the runtime info while translating (clip distance emulation adds
+            // a fragment input); the key is the draw's own runtime info, or no later draw matches it.
+            const Shader::RuntimeInfo key_runtime = build->runtime;
+            build->ir.emplace(Shader::TranslateProgram(build->code, *build->pools, build->info,
+                                                       build->runtime, profile));
+            build->spec = Shader::StageSpecialization(build->info, key_runtime, profile, binding);
+            build->fetch.Capture(build->info);
+        } catch (...) {
+            build->capture_error = std::current_exception(); // rethrown by the compile task
+        }
+        if (captures_running.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            captures_running.notify_all();
+        }
+        compiler->Submit(compile, true, true);
+    });
+    if (!queued) {
+        captures_running.fetch_sub(1, std::memory_order_relaxed);
+        return false;
     }
-    return queued;
+    program.pending = std::move(build);
+    pending_programs.push_back(&program);
+    if (!parallel) {
+        WaitCaptures();
+    }
+    return true;
 }
 
-void PipelineCache::PublishShaders(bool wait) {
+void PipelineCache::WaitCapturesSlow() {
+    PhaseTimer waiting{g_gow3_guest_wait_ns};
+    StallNote note{"stall_capture"};
+    while (const u32 running = captures_running.load(std::memory_order_acquire)) {
+        captures_running.wait(running, std::memory_order_acquire);
+    }
+    frame_capture_ns += u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                std::chrono::steady_clock::now() - note.start).count());
+}
+
+// gow3: called for every draw. While nothing finished since the last look there is nothing to
+// publish, and a walk over the futures of a full queue (64) per draw is milliseconds a frame.
+static bool NothingNew(const AsyncCompiler& compiler, u64& seen) {
+    const u64 finished = compiler.Finished();
+    if (finished == seen) {
+        return true;
+    }
+    seen = finished;
+    return false;
+}
+
+void PipelineCache::PublishShaders(bool wait, bool force) {
+    if (!wait && !force && (!compiler || NothingNew(*compiler, seen_shader_results))) {
+        return;
+    }
     for (size_t i = 0; i < pending_programs.size();) {
         auto* program = pending_programs[i];
         const auto hash = program->info.pgm_hash;
@@ -616,7 +674,8 @@ void PipelineCache::PublishGraphics(bool wait) {
     // walks the buckets to the first full one, and the map keeps the buckets it grew to while
     // compilations were queued (up to 64: 128-256 buckets, each a key of a few hundred bytes):
     // an empty map was a walk over all of them per draw. Empty: nothing to publish, as before.
-    if (pending_graphics.empty()) {
+    if (pending_graphics.empty() ||
+        (!wait && NothingNew(*compiler, seen_graphics_results))) {
         return;
     }
     for (auto it = pending_graphics.begin(); it != pending_graphics.end();) {
@@ -694,6 +753,7 @@ void PipelineCache::BeginOneTimeRender() {
 }
 
 void PipelineCache::OnFlip() {
+    frame_capture_ns = 0;
     if (one_time_flips && --one_time_flips == 0 && one_time_skipped) {
         std::printf("gow3: %u one-time draws lost while their pipelines compiled\n",
                     std::exchange(one_time_skipped, 0));
@@ -845,7 +905,7 @@ const GraphicsPipeline* PipelineCache::GetGraphicsPipeline(const DrawIndirectPar
     if (is_new) {
         const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(sel.graphics_key);
         LOG_INFO(Render_Vulkan, "Compiling graphics pipeline {:#x}", pipeline_hash);
-        CompileTimer timer;
+        CompileTimer timer{"stall_graphics"};
 
         GraphicsPipeline::SerializationSupport sdata{};
         it.value() = std::make_unique<GraphicsPipeline>(
@@ -879,7 +939,7 @@ const ComputePipeline* PipelineCache::GetComputePipeline() {
     if (is_new) {
         const auto pipeline_hash = std::hash<ComputePipelineKey>{}(compute_key);
         LOG_INFO(Render_Vulkan, "Compiling compute pipeline {:#x}", pipeline_hash);
-        CompileTimer timer;
+        CompileTimer timer{"stall_compute"};
 
         ComputePipeline::SerializationSupport sdata{};
         it.value() = std::make_unique<ComputePipeline>(instance, scheduler, desc_heap, profile,
@@ -1223,7 +1283,7 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
     LOG_INFO(Render_Vulkan, "Compiling {} shader {:#x} {}", info.hw_stage, info.pgm_hash,
              perm_idx != 0 ? "(permutation)" : "");
     DumpShader(code, info.pgm_hash, info.hw_stage, perm_idx, "bin");
-    CompileTimer timer;
+    CompileTimer timer{info.hw_stage == HwStage::Compute ? "stall_cs_module" : "stall_module"};
 
     // gow3: translation may change the runtime info (clip distance emulation adds a fragment
     // input); the caller's copy stays the draw's key (StageSpecialization after this call).
@@ -1307,9 +1367,10 @@ PipelineCache::Result PipelineCache::GetProgram(PipelineSelection& sel, HwStage 
     if (!compile_async && it_pgm != program_cache.end() && it_pgm->second->pending) {
         {
             PhaseTimer waiting{g_gow3_compile_wait_ns};
+            StallNote note{"stall_wait"};
             it_pgm->second->pending->job.Wait();
         }
-        PublishShaders();
+        PublishShaders(false, true);
     }
     if (!compile_async && it_pgm != program_cache.end() && it_pgm->second->modules.empty() &&
         !it_pgm->second->compilation_failed) {

@@ -44,16 +44,19 @@ public:
                         task = std::move(next.function);
                     }
                     task();
+                    task = nullptr;
+                    finished.fetch_add(1, std::memory_order_release);
                 }
             });
         }
     }
     ~AsyncCompiler() { Stop(); }
 
-    bool Submit(std::function<void()> task, bool priority = false) {
+    /// `force`: accepted over the capacity (work already promised to the caller).
+    bool Submit(std::function<void()> task, bool priority = false, bool force = false) {
         {
             std::scoped_lock lock{mutex};
-            if (stopping || tasks.size() + urgent.size() >= capacity) {
+            if (stopping || (!force && tasks.size() + urgent.size() >= capacity)) {
                 return false;
             }
             (priority ? urgent : tasks).push_back({std::move(task), std::chrono::steady_clock::now()});
@@ -70,6 +73,8 @@ public:
         std::scoped_lock lock{mutex};
         return tasks.size() + urgent.size();
     }
+    /// Tasks run so far: unchanged since the last look, no job has a new result.
+    uint64_t Finished() const { return finished.load(std::memory_order_acquire); }
     uint64_t QueueWaitNs() { return queue_wait_ns.exchange(0); }
     void Stop() {
         {
@@ -95,6 +100,7 @@ private:
     std::deque<Task> tasks, urgent;
     static inline thread_local unsigned worker_index = 0;
     std::atomic<uint64_t> queue_wait_ns{};
+    std::atomic<uint64_t> finished{};
     bool stopping = false;
     std::vector<std::thread> workers;
 };
@@ -116,6 +122,14 @@ public:
         future = std::move(completion);
         started = true;
         return true;
+    }
+    /// The job started, its task left to the caller to submit (once, on any thread).
+    template <typename F>
+    std::function<void()> Prepare(F&& function) {
+        auto task = std::make_shared<std::packaged_task<T()>>(std::forward<F>(function));
+        future = task->get_future();
+        started = true;
+        return [task] { (*task)(); };
     }
     bool Pending() const { return future.valid(); }
     bool Failed() const { return failed; }

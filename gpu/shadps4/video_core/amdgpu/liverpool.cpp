@@ -120,6 +120,9 @@ Liverpool::~Liverpool() {
 void Liverpool::ProcessCommands() {
     // Process incoming commands with high priority
     while (num_commands) {
+        if (rasterizer) {
+            rasterizer->GetPipelineCache().WaitCaptures(); // readbacks write guest memory
+        }
         // gow3: commands touch the caches and record into the scheduler (readbacks: DownloadMemory
         // copies and Finish()es), so the draw recording thread must be idle. Drained per command:
         // draining only when the first check saw one let a command that arrived between the two
@@ -1262,6 +1265,41 @@ void ScanDcb(std::span<const u32> dcb, int depth) {
 }
 } // namespace
 
+/// gow3: packets after which guest memory is still what the draws before them saw. Before any other
+/// one the shader translations of those draws must be done reading it (PipelineCache::WaitCaptures).
+static bool KeepsGuestMemory(PM4ItOpcode opcode) {
+    switch (opcode) {
+    case PM4ItOpcode::Nop: // the flip among them waits by itself
+    case PM4ItOpcode::ContextControl:
+    case PM4ItOpcode::ClearState:
+    case PM4ItOpcode::SetConfigReg:
+    case PM4ItOpcode::SetContextReg:
+    case PM4ItOpcode::SetShReg:
+    case PM4ItOpcode::SetUconfigReg:
+    case PM4ItOpcode::IndexType:
+    case PM4ItOpcode::NumInstances:
+    case PM4ItOpcode::IndexBase:
+    case PM4ItOpcode::IndexBufferSize:
+    case PM4ItOpcode::SetBase:
+    case PM4ItOpcode::DrawIndex2:
+    case PM4ItOpcode::DrawIndexOffset2:
+    case PM4ItOpcode::DrawIndexAuto:
+    case PM4ItOpcode::DrawIndirect:
+    case PM4ItOpcode::DrawIndirectMulti:
+    case PM4ItOpcode::DrawIndexIndirect:
+    case PM4ItOpcode::DrawIndexIndirectMulti:
+    case PM4ItOpcode::DrawIndexIndirectCountMulti:
+    case PM4ItOpcode::DispatchDirect:
+    case PM4ItOpcode::DispatchIndirect:
+    case PM4ItOpcode::AcquireMem:
+    case PM4ItOpcode::PfpSyncMe:
+    case PM4ItOpcode::EventWrite:
+        return true;
+    default:
+        return false;
+    }
+}
+
 Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<const u32> ccb,
                                            u64 seq) {
     FIBER_ENTER(dcb_task_name);
@@ -1321,9 +1359,13 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                 Gow3StageA::Add(Gow3StageA::reg_words, count + 1); // A3: the words hashed
             }
             // DmaData to 0x3022C does nothing here (skipped below): no need to wait.
-            if (rasterizer && !PipelinedOpcode(opcode) &&
-                !(opcode == PM4ItOpcode::DmaData &&
-                  reinterpret_cast<const PM4DmaData*>(header)->dst_addr_lo == 0x3022C)) {
+            const bool prefetch =
+                opcode == PM4ItOpcode::DmaData &&
+                reinterpret_cast<const PM4DmaData*>(header)->dst_addr_lo == 0x3022C;
+            if (rasterizer && !KeepsGuestMemory(opcode) && !prefetch) {
+                rasterizer->GetPipelineCache().WaitCaptures();
+            }
+            if (rasterizer && !PipelinedOpcode(opcode) && !prefetch) {
                 rasterizer->DrainDrawPipe(static_cast<u32>(opcode));
                 // They may write guest memory: not before fences deferred earlier.
                 rasterizer->WaitDeferredSignals();
@@ -1342,6 +1384,7 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
                     // gow3: after the writes before it (the buffer label: WriteData, which
                     // may still be queued on the draw recording thread).
                     if (rasterizer) {
+                        rasterizer->GetPipelineCache().WaitCaptures();
                         rasterizer->GetPipelineCache().OnFlip();
                         rasterizer->RunInOrder(&SignalFlip, header, sizeof(u32),
                                                Gow3Toggle::PipelinedMemoryWrites);
@@ -1998,6 +2041,9 @@ Liverpool::Task Liverpool::ProcessGraphics(std::span<const u32> dcb, std::span<c
         ce_task.handle.destroy();
     }
 
+    if (rasterizer) {
+        rasterizer->GetPipelineCache().WaitCaptures();
+    }
     if (rasterizer && seq != NoSeq) {
         rasterizer->RetireSubmission(); // prepared draws live until the recording thread is past
     }

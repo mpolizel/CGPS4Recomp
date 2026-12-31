@@ -142,4 +142,32 @@ int main() {
         next.Wait();
         assert(next.Poll() == true);
     }
+    {
+        // A prepared job is submitted by another task (a translation hands its compile over), past
+        // the capacity, and Finished() moves only once its result can be read.
+        AsyncCompiler compile(1, 1), capture(2);
+        std::promise<void> entered, release;
+        auto gate = release.get_future().share();
+        assert(compile.Submit([&] { entered.set_value(); gate.wait(); }));
+        entered.get_future().wait();
+        assert(compile.Submit([] {}) && !compile.Submit([] {})); // full
+        AsyncJob<int> job, failing;
+        auto task = job.Prepare([] { return 7; });
+        auto bad = failing.Prepare([]() -> int { throw std::runtime_error("capture failed"); });
+        assert(job.Pending() && !job.Poll());
+        std::promise<void> handed;
+        assert(capture.Submit([&] {
+            const bool first = compile.Submit(task, true, true), second = compile.Submit(bad, true, true);
+            assert(first && second);
+            handed.set_value();
+        }));
+        handed.get_future().wait();
+        assert(compile.Finished() == 0);
+        release.set_value();
+        while (compile.Finished() < 4) {
+            std::this_thread::yield();
+        }
+        assert(job.Poll() == 7);
+        assert(!failing.Poll() && failing.Failed() && failing.Error() == "capture failed");
+    }
 }
