@@ -89,6 +89,8 @@ can, a screenshot (F12).
   stick stands in for it, or the **mouse** (Settings > Controller), which then also turns the
   camera. With the mouse the port sets the game's Painting Controls by itself; otherwise Options >
   Game > Painting Controls must be Motion Control.
+- **Keyboard keys on screen**: the game's hints and menus can show keyboard keys and mouse buttons
+  instead of the controller's (Settings > Controller > Button prompts).
 - **Display modes**: window, borderless full screen or exclusive full screen; VSync; FPS counter.
 
 > **NVIDIA DLSS included for NVIDIA RTX graphics cards.** On an RTX card the game can render

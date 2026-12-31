@@ -326,6 +326,14 @@ def main():
                     game = ultrawide.build(game, out)
                 except (OSError, ValueError) as error:
                     print(f'Ultrawide: covers unchanged ({error})', flush=True)
+        # Keyboard keys in the game's button prompts (cgps4.ini key_prompts, off by default).
+        if (env.get('GOW3_KEY_PROMPTS') or ini_values.get('key_prompts', '0')).strip() == '1':
+            import key_prompts
+            try:
+                game = key_prompts.build(game, out, env.get('GOW3_KEY_MAP', ''),
+                                         env.get('GOW3_PAD_STICK_GYRO') == 'mouse', language)
+            except (OSError, ValueError) as error:
+                print(f'Key prompts: unchanged ({error})', flush=True)
         if cvars:
             env.setdefault('GOW3_UE4_FORCE_CVARS', ';'.join(cvars))
         # HDR (cgps4.ini hdr, on by default): the runtime shows the picture as HDR10 while the

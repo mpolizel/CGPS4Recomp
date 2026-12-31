@@ -456,6 +456,9 @@ static void build_settings()
     pad.items.push_back({L"mouse_sensitivity", T(L"Mouse sensitivity"), L"100",
         T(L"The mouse turns the camera and aims the painting. The left button is R2 (paints), the right one L2."), speeds,
         [] { return cfg(L"pad_stick_gyro", L"auto") != L"mouse" ? T(L"Choose Mouse above to use it.") : std::wstring(); }});
+    pad.items.push_back({L"key_prompts", T(L"Button prompts"), L"0",
+        T(L"What the game's hints and menus show. A change applies the next time the game starts."),
+        {{L"0", T(L"Controller buttons")}, {L"1", T(L"Keyboard keys")}}, nullptr});
     g_sections.push_back(pad);
 
     Section game{0xE7B8, T(L"Game"), T(L"Version and update"), {}};
