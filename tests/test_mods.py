@@ -76,8 +76,9 @@ class ModTests(unittest.TestCase):
 
     def test_mod_symlinks_rejected(self):
         a = self.mod('A')
-        (a / 'dvdroot_ps4/escape').symlink_to(self.assets, target_is_directory=True)
-        with self.assertRaises(ValueError):
+        # A symlink; on Windows a junction, which needs no privilege.
+        mods.make_link(a / 'dvdroot_ps4/escape', self.assets)
+        with self.assertRaisesRegex(ValueError, 'symlinks'):
             mods.build_overlay(self.game, self.root / 'out', [('A', a)])
 
     def test_executable_replacement_rejected(self):
@@ -134,6 +135,36 @@ class ModTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             mods.selected(self.moddir, config)
 
+    def test_run_py_uses_overlay_propagates_exit_and_cleans_view(self):
+        self.mod('A')
+        probe = self.root / 'probe.py'
+        probe.write_text(f'#!{sys.executable}\nimport json,sys,os\nfrom pathlib import Path\n'
+            'game=Path(sys.argv[sys.argv.index("--app0")+1])\n'
+            'Path(os.environ["GOW3_DATA_DIR"],"mounted.json").write_text(json.dumps({\n'
+            '"path":str(game),"content":(game/"dvdroot_ps4/data/a.wad").read_text()}))\n'
+            'sys.exit(7)\n')
+        probe.chmod(0o755)
+        if os.name == 'nt':
+            command = self.root / 'probe.cmd'
+            command.write_text(f'@"{sys.executable}" "{probe}" %*\n@exit /b %errorlevel%\n')
+            probe = command
+        # The test game has no real executable: of the scripts that prepare it, only mods.py runs.
+        start = ('import sys; sys.path.insert(0, sys.argv.pop(1)); import run; real = run.run_script\n'
+                 'run.run_script = lambda name, *a, **k: real(name, *a, **k) if name == "mods.py" else None\n'
+                 'sys.exit(run.main())')
+        # Nothing of the caller's own game settings, nor RecompLauncher's (it would ask for the language).
+        env = {key: value for key, value in os.environ.items() if not key.startswith(('GOW3_', 'RECOMPLAUNCHER'))}
+        env.update(GOW3_PROBE=str(probe), GOW3_DATA_DIR=str(self.root), GOW3_GAME_DIR=str(self.game))
+        result = subprocess.run([sys.executable, '-c', start, str(ROOT)], env=env, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        mounted = json.loads((self.root / 'mounted.json').read_text())
+        self.assertEqual(mounted['content'], 'mod')
+        self.assertNotEqual(Path(mounted['path']), self.game)
+        self.assertFalse(Path(mounted['path']).exists())
+        self.assertEqual((self.assets/'a.wad').read_bytes(), b'original')
+        self.assertEqual((self.assets/'b.wad').read_bytes(), b'untouched')
+
+    @unittest.skipIf(os.name == 'nt', 'run.sh is the Linux start; Windows starts run.py')
     def test_run_uses_overlay_propagates_exit_and_cleans_view(self):
         self.mod('A')
         python = self.root / 'python'
