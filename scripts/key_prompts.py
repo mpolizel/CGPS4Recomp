@@ -19,8 +19,9 @@ from pathlib import Path
 
 import mods
 import ue4_override
+import ultrawide
 
-VERSION = 5  # of the drawings: a new one builds the pak again
+VERSION = 6  # of the drawings: a new one builds the pak again
 # The engine puts paks named after the game over others: with another name the game's patch pak wins.
 PAK = 'concretegenie-ps4_9_p.pak'
 FONT = 'ConcreteGenie/Content/UI/Fonts/Concretegenie_buttons.ufont'
@@ -40,12 +41,39 @@ IMAGES = {'square': 'square', 'cross': 'cross', 'circle': 'circle', 'triangle': 
 COLORS = {'square_colored': (0xC4, 0x40, 0xFF), 'triangle_colored': (0x40, 0xE0, 0xA0)}
 
 # Pictures with a button painted in them: the button, its place (x0, y0, x1, y1), and its color with how
-# far a pixel may be from it (the notebook's tabs: any dark ink). The notebook's d-pad tab stays: the
-# game turns that one picture to all four sides, letters would be upside down.
+# far a pixel may be from it (the notebook's tabs: any dark ink).
 PAINTED = {'Notebook/Tab_L1': ('l1', (72, 68, 208, 153), None), 'Notebook/Tab_R1': ('r1', (57, 81, 189, 165), None),
            'Combat/combatattack_square': ('square', (28, 28, 100, 100), ((178, 92, 190), 70)),
            'Combat/circle_combat_empty': ('circle', (25, 22, 103, 104), ((232, 100, 140), 85)),
            'Combat/triangle_combat_empty': ('triangle', (24, 22, 104, 98), ((72, 178, 100), 70))}
+
+# The notebook's d-pad tab: one picture that the game turns and mirrors to all four sides. Here it holds
+# one for each side, with the key drawn so that it stands upright there, and the images of the pages
+# show their quarter: (its place, how a point of the key goes into the picture, both from its middle).
+TAB = 'Notebook/DpadTab_R'
+TAB_PLACE = (60, 54, 176, 174)
+QUARTERS = {'right': ((0, 0), lambda x, y: (x, y)), 'left': ((1, 0), lambda x, y: (-x, y)),
+            'up': ((0, 1), lambda x, y: (y, x)), 'down': ((1, 1), lambda x, y: (-y, x))}
+TAB_PAGES = ['Notebook/Notebook_' + n for n in ('Brushes', 'Creatures', 'Features', 'Journal', 'Main', 'Map')]
+TAB_IMAGES = {'map_l': 'left', 'map_r': 'right', 'map_up': 'up', 'map_down': 'down', 'left': 'left', 'right': 'right',
+              'Image_45': 'up', 'Image_69': 'down'}
+REGION_NAMES = {'UVRegion': 'eef0777f', 'Box2D': '78a2cacb', 'StructProperty': '30009cfc'}
+
+# The whole controller, on the controls screens. The keys go where its buttons were, next to the tips of
+# the lines from the explanations. Button: (middle x, middle y, height, widest).
+CONTROLLER = 'Textures/UI_ControllerArt'
+BOARD = {'l2': (232, 29, 52, 150), 'l1': (232, 86, 54, 150), 'r2': (782, 29, 52, 150), 'r1': (782, 86, 54, 150),
+         'up': (254, 222, 56, 84), 'left': (216, 282, 56, 58), 'right': (292, 282, 56, 58), 'down': (254, 342, 56, 84),
+         'triangle': (768, 200, 56, 58), 'square': (709, 266, 56, 56), 'circle': (882, 242, 56, 92),
+         'cross': (772, 336, 56, 104), 'touchpad': (435, 182, 56, 110), 'options': (676, 182, 56, 104)}
+STICKS = {'stick_l': 360, 'stick_r': 645}
+# The explanations at the right have the button in front, with room for a round one: wider keys get smaller.
+BOARD_PAGES = ['StartMenu/StartMenu_Controls', 'Notebook/Notebook_Options', 'Notebook/Notebook_OptionsControls']
+BOARD_LABELS = {'POTextBlock_3': 'triangle', 'POTextBlock_5': 'square', 'POTextBlock_6': 'circle', 'POTextBlock_7': 'cross'}
+TRANSFORM_NAMES = ultrawide.NAMES | {'Translation': '3d4f4e05'}
+# With the mouse as motion sensor: pictures of the controller being moved.
+MOTION = 'Textures/UI_MotionFunction'
+TILT = 'ControllerAnim/controlleranim_Vert'
 
 # Shorter names on the keys than SDL's.
 SHORT = {'Return': 'ENTER', 'Escape': 'ESC', 'Backspace': 'BKSP', 'CapsLock': 'CAPS', 'PageUp': 'PGUP',
@@ -265,31 +293,31 @@ def brush(points, width, rng, closed=False, shake=5):
     return [left, right[::-1]] if closed else [left + right[::-1]]
 
 
-def rounded(x0, y0, x1, y1, radius):
+def rounded(x0, y0, x1, y1, radius, step=30):
     return [(cx + radius * math.cos(math.radians(start + a)), cy + radius * math.sin(math.radians(start + a)))
             for cx, cy, start in ((x1 - radius, y1 - radius, 0), (x0 + radius, y1 - radius, 90),
                                   (x0 + radius, y0 + radius, 180), (x1 - radius, y0 + radius, 270))
-            for a in (0, 30, 60, 90)]
+            for a in range(0, 91, step)]
 
 
-def ring(x0, y0, x1, y1, radius, width, rng):
+def ring(x0, y0, x1, y1, radius, width, rng, step=30):
     """A closed line in a few strokes, with gaps between them here and there."""
     found = []
     for inset, part in ((.27, .55), (.72, .56)):
         d = width * inset
-        found += brush(rounded(x0 + d, y0 + d, x1 - d, y1 - d, max(8, radius - d)), width * part, rng, True, 6)
+        found += brush(rounded(x0 + d, y0 + d, x1 - d, y1 - d, max(8, radius - d), step), width * part, rng, True, 6)
     return found
 
 
-def draw(label, letters, longest=None):
+def draw(label, letters, longest=None, pen=1):
     """(width, outlines of the key, outlines of its text) of a prompt 700 high, from (0, 0).
-    `longest` narrows the text of a key that would be wider."""
+    `longest` narrows the text of a key that would be wider; `pen` thins the lines of a mouse shown large."""
     height, rng = 700, random.Random(label)
     if label.startswith('mouse:'):
         width, button = 500, label[6:]
-        key = ring(0, 0, width, height, 225, 62, rng)
-        key += brush([(40, 405), (width / 2, 395), (width - 40, 408)], 42, rng)
-        key += brush([(width / 2, 400), (width / 2 + 4, height - 40)], 42, rng)
+        key = ring(0, 0, width, height, 225, 62 * pen, rng, 30 if pen == 1 else 10)
+        key += brush([(40, 405), (width / 2, 395), (width - 40, 408)], 42 * pen, rng)
+        key += brush([(width / 2, 400), (width / 2 + 4, height - 40)], 42 * pen, rng)
         text = []
         if button:
             x = 148 if button == 'l' else width - 148
@@ -467,9 +495,10 @@ def new_font(data, shown, letters):
 
 # --- The textures (BC4 or DXT5, tiled in 8x8 blocks as the PS4 has them) ---
 
-def fill(outlines, size, scale, left, bottom):
-    """Coverage 0-1 of `size`x`size` pixels, from the top, by the inside of the outlines."""
-    rows, fine = [[0.0] * size for _ in range(size)], 4
+def fill(outlines, size, scale, left, bottom, wide=None):
+    """Coverage 0-1 of `size`x`size` pixels (or `wide` x `size`), from the top, by the inside of the outlines."""
+    wide = wide or size
+    rows, fine = [[0.0] * wide for _ in range(size)], 4
     crossings = [[] for _ in range(size * fine)]
     for outline in outlines:
         points = [((x + left) / scale, (size - (y + bottom) / scale) * fine) for x, y in outline]
@@ -486,7 +515,7 @@ def fill(outlines, size, scale, left, bottom):
                 start = x
             winding += way
             if winding == 0:
-                for pixel in range(max(0, int(start)), min(size, int(x) + 1)):
+                for pixel in range(max(0, int(start)), min(wide, int(x) + 1)):
                     row[pixel] += max(0.0, min(x, pixel + 1) - max(start, pixel)) / fine
     return rows
 
@@ -610,7 +639,7 @@ def encode_block(texels):
     return alpha_block([t[3] for t in texels]) + struct.pack('<HHI', c0, c1, picks)
 
 
-def repaint(pixels, size, label, place, ink, letters):
+def repaint(pixels, size, label, place, ink, letters, turn=None):
     """Takes the painted button out of the picture and paints the key in its place."""
     x0, y0, x1, y1 = place
     if ink:
@@ -641,7 +670,16 @@ def repaint(pixels, size, label, place, ink, letters):
             narrow = max(.6, 1.6 * (high - low) / width)
             outlines, width = [[(x * narrow, y) for x, y in outline] for outline in outlines], width * narrow
     scale = max(width / (x1 - x0), (high - low) / (y1 - y0) * (1.25 if ink else 1))
-    cover = fill(outlines, size, scale, (x0 + x1) / 2 * scale - width / 2, (size - (y0 + y1) / 2) * scale - (low + high) / 2)
+    if turn:
+        outlines = [[turn(x - width / 2, y - (low + high) / 2) for x, y in outline] for outline in outlines]
+        width = low = high = 0
+    paint(pixels, fill(outlines, size, scale, (x0 + x1) / 2 * scale - width / 2,
+                       (size - (y0 + y1) / 2) * scale - (low + high) / 2), color)
+
+
+def paint(pixels, cover, color):
+    """`color` over the (r, g, b, a) pixels where `cover` is."""
+    size = len(cover[0])
     for y, row in enumerate(cover):
         for x, a in enumerate(row):
             if a > 0:
@@ -652,51 +690,240 @@ def repaint(pixels, size, label, place, ink, letters):
                                         round(255 * (a + back)))
 
 
-def new_picture(body, bulk, label, place, ink, letters):
-    """As new_texture, for a picture where only the button changes."""
-    found = re.search(rb'\x08\0\0\0PF_DXT5\0', body)
-    if not found:
+def mips(body, bulk, kind):
+    """(width, height, [(bytes, position, length) of each mip]) of a texture; the bytes can be changed."""
+    found = re.search(rb'PF_\w+\0', body)
+    if not found or found.group() != kind:
         raise ValueError('unknown texture format')
-    size, high = struct.unpack_from('<ii', body, found.start() - 12)
-    if size != high or size not in (128, 256):
-        raise ValueError(f'unknown texture size {size}x{high}')
-    body, bulk = bytearray(body), bytearray(bulk or b'')
-    at = found.end()
-    count, = struct.unpack_from('<i', body, at + 4)
-    at += 8
-    pixels, used, old = None, 0, None
-    for _ in range(count):
+    wide, high = struct.unpack_from('<ii', body, found.start() - 16)
+    at, used, found = found.end() + 8, 0, []
+    for _ in range(struct.unpack_from('<i', body, at - 4)[0]):
         _, flags, _, length, _ = struct.unpack_from('<iIiiq', body, at)
         at += 24
-        data, start = (body, at) if flags & 0x40 else (bulk, used)
-        blocks = max(1, size // 4)
-        if length < blocks * blocks * 16 or start + length > len(data):
-            raise ValueError('unknown texture layout')
-        if pixels is None:
-            pixels = [None] * (size * size)
-            for by in range(blocks):
-                for bx in range(blocks):
-                    place_at = start + 16 * swizzle(bx, by, blocks)
-                    for i, texel in enumerate(decode_block(data[place_at:place_at + 16])):
-                        pixels[(by * 4 + i // 4) * size + bx * 4 + i % 4] = texel
-            old = list(pixels)
-            repaint(pixels, size, label, place, ink, letters)
-        for by in range(blocks):
-            for bx in range(blocks):
-                spots = [min(by * 4 + j, size - 1) * size + min(bx * 4 + i, size - 1) for j in range(4) for i in range(4)]
-                texels = [pixels[n] for n in spots]
-                if texels != [old[n] for n in spots]:  # the rest stays as it was
-                    place_at = start + 16 * swizzle(bx, by, blocks)
-                    data[place_at:place_at + 16] = encode_block(texels)
-        if flags & 0x40:
+        if flags & 0x40:  # in the .uexp
+            found.append((body, at, length))
             at += length
         else:
+            found.append((bulk, used, length))
             used += length
         at += 8
-        if size > 1:
-            pixels, old, size = half_size(pixels, size), half_size(old, size), size // 2
     if used != len(bulk) or at + 12 != len(body):
         raise ValueError('unknown texture layout')
+    for level, (data, start, length) in enumerate(found):
+        blocks = [max(1, -(-(side >> level) // 4)) for side in (wide, high)]
+        if start + length > len(data) or (swizzle(blocks[0] - 1, blocks[1] - 1, blocks[0]) + 1) * \
+                (8 if kind == b'PF_BC4\0' else 16) > length:
+            raise ValueError('unknown texture layout')
+    return wide, high, found
+
+
+def decode(mip, wide, high):
+    """The (r, g, b, a) of a DXT5 mip."""
+    data, start, _ = mip
+    pixels = [None] * (wide * high)
+    for by in range(high // 4):
+        for bx in range(wide // 4):
+            at = start + 16 * swizzle(bx, by, wide // 4)
+            for i, texel in enumerate(decode_block(data[at:at + 16])):
+                pixels[(by * 4 + i // 4) * wide + bx * 4 + i % 4] = texel
+    return pixels
+
+
+def store(mip, pixels, wide, high, encoder, size, old=None):
+    """Writes the blocks of a mip; with `old`, only those that differ from it."""
+    data, start, _ = mip
+    blocks = max(1, -(-wide // 4))
+    for by in range(max(1, -(-high // 4))):
+        for bx in range(blocks):
+            spots = [min(by * 4 + j, high - 1) * wide + min(bx * 4 + i, wide - 1) for j in range(4) for i in range(4)]
+            texels = [pixels[n] for n in spots]
+            if old is None or texels != [old[n] for n in spots]:
+                at = start + size * swizzle(bx, by, blocks)
+                data[at:at + size] = encoder(texels)
+
+
+def new_picture(body, bulk, label, place, ink, letters):
+    """As new_texture, for a picture where only the button changes."""
+    body, bulk = bytearray(body), bytearray(bulk or b'')
+    size, high, levels = mips(body, bulk, b'PF_DXT5\0')
+    if size != high or size not in (128, 256):
+        raise ValueError(f'unknown texture size {size}x{high}')
+    pixels = decode(levels[0], size, size)
+    old = list(pixels)
+    repaint(pixels, size, label, place, ink, letters)
+    for mip in levels:
+        store(mip, pixels, size, size, encode_block, 16, old)
+        if size > 1:
+            pixels, old, size = half_size(pixels, size), half_size(old, size), size // 2
+    return bytes(body), bytes(bulk)
+
+
+def new_tabs(body, bulk, shown, letters):
+    """The notebook's d-pad tab, once for each side."""
+    body, bulk = bytearray(body), bytearray(bulk or b'')
+    size, high, levels = mips(body, bulk, b'PF_DXT5\0')
+    if (size, high) != (256, 256):
+        raise ValueError(f'unknown texture size {size}x{high}')
+    first, half, pixels = decode(levels[0], size, size), size // 2, [None] * (size * size)
+    for side, ((right, below), turn) in QUARTERS.items():
+        tab = list(first)
+        repaint(tab, size, shown[side], TAB_PLACE, None, letters, turn)
+        tab = half_size(tab, size)
+        for y in range(half):
+            at = (y + below * half) * size + right * half
+            pixels[at:at + half] = tab[y * half:(y + 1) * half]
+    for mip in levels:
+        store(mip, pixels, size, size, encode_block, 16)
+        if size > 1:
+            pixels, size = half_size(pixels, size), size // 2
+    return bytes(body), bytes(bulk)
+
+
+def tag(package, at):
+    """(name, type, position of the size, size, position of the value) of a property; None at the end."""
+    name, = struct.unpack_from('<i', package.body, at)
+    if package.names[name] == 'None':
+        return None
+    kind, _, size = struct.unpack_from('<iii', package.body, at + 8)
+    kind = package.names[kind]
+    extra = {'StructProperty': 24, 'BoolProperty': 1, 'ByteProperty': 8, 'EnumProperty': 8, 'ArrayProperty': 8,
+             'SetProperty': 8, 'MapProperty': 16}.get(kind, 0)
+    if package.body[at + 24 + extra]:
+        raise ValueError('unknown property')
+    return package.names[name], kind, at + 16, size, at + 25 + extra
+
+
+def tags(package, at):
+    found = {}
+    while True:
+        item = tag(package, at)
+        if not item:
+            return found
+        found[item[0]] = item
+        at = item[4] + item[3]
+
+
+def quartered(header, body):
+    """A page of the notebook whose d-pad tabs show their quarter of new_tabs' picture."""
+    package = ultrawide.Package(header, body)
+    package.add_names(REGION_NAMES)
+    picture, count = TAB.rsplit('/', 1)[1], 0
+    for i in range(package.export_count):
+        _, kind, name, _, position = package.export(i)
+        if package.class_name(kind) not in ('Image', 'POImage', 'DelayLoadImage'):
+            continue
+        brush = tags(package, position).get('Brush')
+        inside = tags(package, brush[4]) if brush else {}
+        if 'ResourceObject' not in inside:
+            continue
+        shown, = struct.unpack_from('<i', package.body, inside['ResourceObject'][4])
+        if package.class_name(shown) != picture:  # the name of that import
+            continue
+        if name not in TAB_IMAGES or 'UVRegion' in inside:
+            raise ValueError(f'unknown tab {name}')
+        x, y = QUARTERS[TAB_IMAGES[name]][0]
+        region = struct.pack('<4fB', x / 2, y / 2, (x + 1) / 2, (y + 1) / 2, 1)
+        data = package.struct_property('UVRegion', 'Box2D', region)
+        struct.pack_into('<i', package.body, brush[2], brush[3] + len(data))
+        package.insert(i, data, brush[4] - position)
+        count += 1
+    if not count:
+        raise ValueError('no tabs')
+    return bytes(package.header), bytes(package.body)
+
+
+# --- The whole controller ---
+
+def moved(outlines, scale, x, y, angle=0):
+    turn, up = math.cos(math.radians(angle)) * scale, math.sin(math.radians(angle)) * scale
+    return [[(px * turn - py * up + x, px * up + py * turn + y) for px, py in outline] for outline in outlines]
+
+
+def cap(label, letters, x, y, height, widest=None, angle=0, pen=1):
+    """The outlines of a key with its middle at (x, y), all from the top left; upwards is negative."""
+    width, key, text = draw(label, letters, longest=max(700, (widest or height) * 700 / height), pen=pen)
+    return moved(moved(key + text, 1, -width / 2, -350), height / 700, x, -y, angle)
+
+
+def board(shown, letters):
+    """The keys in the place of the controller, 1024x512."""
+    line = [(x * 10, -y * 10) for x, y in rounded(44, 128, 980, 500, 46, 10)]
+    found = moved(brush(line, 62, random.Random('board'), True, 16) + brush(line, 26, random.Random('again'), True, 44), .1, 0, 0)
+    for button, place in BOARD.items():
+        found += cap(shown[button], letters, *place)
+    for button, x in STICKS.items():
+        stick = shown[button]
+        if stick.startswith('mouse'):
+            found += cap(stick, letters, x, 332, 98, pen=.6)
+            continue
+        if stick == '←↑↓→':
+            stick = '↑←↓→'
+        for char, (right, down) in zip(stick, ((0, 0), (-1, 1), (0, 1), (1, 1))):
+            found += cap(char, letters, x + 47 * right, 314 + 47 * down, 44)
+    return found
+
+
+def labelled(header, body, shown, letters):
+    """A controls screen whose wide keys leave the explanations at the right free."""
+    package = ultrawide.Package(header, body)
+    package.add_names(TRANSFORM_NAMES)
+    for i in range(package.export_count):
+        _, kind, name, _, position = package.export(i)
+        if package.class_name(kind) != 'POTextBlock' or name not in BOARD_LABELS:
+            continue
+        if 'RenderTransform' in tags(package, position):
+            raise ValueError('the label already has a transform')
+        wide = draw(shown[BOARD_LABELS[name]], letters)[0] * 54 / 700  # as the screen's font size shows it
+        scale = min(1, 90 / wide)
+        if scale < 1:  # around the middle of its 64x64 place; back to the left side of that
+            data = package.struct_property('Translation', 'Vector2D', struct.pack('<2f', 32 * scale - 36, 0)) + \
+                package.struct_property('Scale', 'Vector2D', struct.pack('<2f', scale, scale)) + package.name('None')
+            package.insert(i, package.struct_property('RenderTransform', 'WidgetTransform', data))
+    return bytes(package.header), bytes(package.body)
+
+
+def tilted(shown, letters):
+    """The mouse to one side and to the other, 256x512: two pictures of an animation."""
+    return cap('mouse:', letters, 100, 165, 130, angle=14, pen=.6) + cap('mouse:', letters, 156, 421, 130, angle=-14, pen=.6)
+
+
+def new_drawing(body, bulk, size, outlines):
+    """A white on black texture with all of its picture drawn again."""
+    body, bulk = bytearray(body), bytearray(bulk or b'')
+    wide, high, levels = mips(body, bulk, b'PF_BC4\0')
+    if (wide, high) != size:
+        raise ValueError(f'unknown texture size {wide}x{high}')
+    rows = [[round(255 * min(1, a)) for a in row] for row in fill(outlines, high, 1, 0, high, wide)]
+    for mip in levels:
+        store(mip, [a for row in rows for a in row], wide, high, alpha_block, 8)
+        wide, high = max(1, wide // 2), max(1, high // 2)
+        rows = [[sum(rows[min(2 * y + j, len(rows) - 1)][min(2 * x + i, len(rows[0]) - 1)] for j in (0, 1) for i in (0, 1)) // 4
+                 for x in range(wide)] for y in range(high)]
+    return bytes(body), bytes(bulk)
+
+
+def new_motion(body, bulk, letters):
+    """The drawing of the motion sensor, with the mouse in the place of the controller."""
+    body, bulk = bytearray(body), bytearray(bulk or b'')
+    wide, high, levels = mips(body, bulk, b'PF_DXT5\0')
+    if (wide, high) != (512, 256) or len(levels) != 1:
+        raise ValueError(f'unknown texture size {wide}x{high}')
+    pixels = decode(levels[0], wide, high)
+    old = list(pixels)
+    for y in range(high):
+        pixels[y * wide:y * wide + 300] = [(255, 255, 255, 0)] * 300
+    rng, outlines = random.Random('motion'), cap('mouse:', letters, 160, 158, 128, angle=-12, pen=.4)
+    arc = [((1 - t) ** 2 * 172 + 2 * t * (1 - t) * 200 + t * t * 300,
+            (1 - t) ** 2 * 88 + 2 * t * (1 - t) * 18 + t * t * 11) for t in (n / 27 for n in range(28))]
+    lines = [(arc[n:n + 3], 7) for n in range(0, 27, 4)]
+    for x, y, dx, dy in ((82, 158, -1, 0), (238, 158, 1, 0), (160, 230, 0, 1), (118, 88, 0, -1)):
+        tip = x + 26 * dx, y + 22 * dy
+        lines += [([(x, y), tip], 5)] + [([tip, (tip[0] - 11 * dx + side * 8 * dy, tip[1] - 11 * dy + side * 8 * dx)], 5)
+                                         for side in (1, -1)]
+    for points, width in lines:
+        outlines += moved(brush([(px * 10, -py * 10) for px, py in points], width * 10, rng), .1, 0, 0)
+    paint(pixels, fill(outlines, high, 1, 0, high, wide), (255, 255, 255))
+    store(levels[0], pixels, wide, high, encode_block, 16, old)
     return bytes(body), bytes(bulk)
 
 
@@ -740,6 +967,41 @@ def build(game, out, key_map='', mouse=False, language=''):
                 fonts[name] = Letters(read(FONTS % name) or b'')
             return fonts[name].text(label)
         files = {}
+
+        def replace(name, body, bulk):
+            """A texture; the game takes a package's other files from the pak its header is in."""
+            found = {name + '.uexp': body, name + '.uasset': read(name + '.uasset')}
+            if found[name + '.uasset'] is None:
+                raise ValueError('no .uasset')
+            if bulk:
+                found[name + '.ubulk'] = bulk
+            return found
+
+        def screen(name, make, *arguments):
+            parts = [PICTURES + name + ending for ending in ('.uasset', '.uexp')]
+            return dict(zip(parts, make(*(read(part) or b'' for part in parts), *arguments)))
+
+        def tabs():
+            old = read(PICTURES + TAB + '.uexp') or b'', read(PICTURES + TAB + '.ubulk')
+            found = replace(PICTURES + TAB, *new_tabs(*old, shown, letters))
+            for page in TAB_PAGES:  # all of them or none: they share the picture
+                found.update(screen(page, quartered))
+            return found
+
+        def whole(name, make):
+            old = read(PICTURES + name + '.uexp') or b'', read(PICTURES + name + '.ubulk')
+            return replace(PICTURES + name, *make(*old))
+        jobs = [(TAB, tabs), (CONTROLLER, lambda: whole(CONTROLLER, lambda *old: new_drawing(
+            *old, (1024, 512), board(shown, letters))))]
+        jobs += [(page, lambda page=page: screen(page, labelled, shown, letters)) for page in BOARD_PAGES]
+        if mouse:
+            jobs += [(TILT, lambda: whole(TILT, lambda *old: new_drawing(*old, (256, 512), tilted(shown, letters)))),
+                     (MOTION, lambda: whole(MOTION, lambda *old: new_motion(*old, letters)))]
+        for name, job in jobs:
+            try:
+                files.update(job())
+            except (ValueError, KeyError, IndexError, struct.error) as error:
+                print(f'Key prompts: {name.rsplit("/", 1)[1]} unchanged ({error})', file=sys.stderr)
         for name, make in [(FONT, None)] + [(TEXTURES + n, n) for n in IMAGES] + [(PICTURES + n, n) for n in PAINTED]:
             try:
                 if not make:

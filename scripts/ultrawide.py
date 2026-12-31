@@ -72,9 +72,10 @@ class Package:
             return ''
         return self.names[struct.unpack_from('<7i', self.header, self.import_offset + 28 * (-index - 1))[5]]
 
-    def insert(self, export, data):
-        """Puts `data` in front of the export's properties."""
+    def insert(self, export, data, offset=0):
+        """Puts `data` in front of the export's properties, or `offset` bytes into them."""
         at, _, _, size, position = self.export(export)
+        position += offset
         self.body[position:position] = data
         struct.pack_into('<q', self.header, at + 28, size + len(data))
         for i in range(self.export_count):
@@ -87,8 +88,9 @@ class Package:
         struct.pack_into(kind, self.header, at, struct.unpack_from(kind, self.header, at)[0] + value)
 
     def add_names(self, names):
+        """`names`: {name: its hashes}"""
         new = [n for n in names if n not in self.names]
-        data = b''.join(ue4_override.fstring(n) + bytes.fromhex(NAMES[n]) for n in new)
+        data = b''.join(ue4_override.fstring(n) + bytes.fromhex(names[n]) for n in new)
         if not data:
             return
         grow = len(data)
