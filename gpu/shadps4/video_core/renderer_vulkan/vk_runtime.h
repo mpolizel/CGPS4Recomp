@@ -99,6 +99,9 @@ public:
     void ResolveImage(VideoCore::Image* src, VideoCore::Image* dst,
                       const VideoCore::SubresourceRange& src_range,
                       const VideoCore::SubresourceRange& dst_range);
+    /// gow3: clears the stencil of a depth image to one value.
+    void ClearStencil(VideoCore::Image* dst, u8 value);
+
     void ClearImage(VideoCore::Image* dst, const VideoCore::SubresourceRange& range,
                     const vk::ClearValue& clear_value);
     /// gow3: the stencil aspect of layer 0 from `width` x `height` bytes at `offset` of `src`.

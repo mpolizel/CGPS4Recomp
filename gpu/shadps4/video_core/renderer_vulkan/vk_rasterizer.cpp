@@ -2250,13 +2250,29 @@ void Rasterizer::ResetBindings(bool is_compute) {
     needs_barrier = false;
 }
 
+// gow3: UE4's buffer clear (ClearUAV: every dword of the buffer = the first dword of its constants): the
+// stencil value it fills the plane with, or nothing for another shader or an uneven value.
+std::optional<u8> Rasterizer::StencilFillValue(const Shader::Info& info) const {
+    if (info.pgm_hash != 0xa408dbdd6d67b5aaull || info.buffers.size() != 2 ||
+        info.buffers[0].IsSpecial() || info.buffers[0].is_written) {
+        return std::nullopt;
+    }
+    const auto constants = info.buffers[0].GetSharp(info);
+    if (!constants.base_address || constants.GetSize() < 4 ||
+        !memory->IsValidGpuMapping(constants.base_address, 4)) {
+        return std::nullopt;
+    }
+    const u32 value = *reinterpret_cast<const u32*>(constants.base_address);
+    return value == (value & 0xFF) * 0x01010101u ? std::optional<u8>{u8(value)} : std::nullopt;
+}
+
 // gow3: GCN keeps the stencil of a depth buffer in a separate plane at its own address; the
 // texture cache's depth image covers the depth plane only, so shader writes to the stencil plane
 // never reached it. Unreal Engine 4 clears the stencil by filling that plane with a compute shader
 // before the base pass and before the lights; the stencil kept the base pass's 0x80 and the shadow
 // projections, which test "stencil != 0" inside a shadow volume, darkened their whole box (V1).
 // A dispatch writing a whole known plane (starting at it, about its size; not a larger buffer that
-// merely spans it) marks it; the next bind copies it into the image.
+// merely spans it) marks it; the next bind clears the image's stencil, or copies the plane into it.
 void Rasterizer::NoteStencilPlaneWrites(const Pipeline* pipeline) {
     if (!pipeline->IsCompute() || Gow3Toggle::Disabled(Gow3Toggle::StencilPlaneWrites)) {
         return;
@@ -2279,7 +2295,7 @@ void Rasterizer::NoteStencilPlaneWrites(const Pipeline* pipeline) {
                 continue;
             }
             if (begin == plane) {
-                stencil_plane_writes[plane] = {begin, written, info.pgm_hash};
+                stencil_plane_writes[plane] = {begin, written, info.pgm_hash, StencilFillValue(info)};
             } else {
                 // Diagnostics: a plane-sized write elsewhere (another plane, or a misread address).
                 static std::atomic<u32> logged{0};
@@ -3794,15 +3810,28 @@ RenderState Rasterizer::BeginRenderingFull(const GraphicsPipeline* pipeline) {
                 }
             }
             if (rewritten && !is_stencil_clear && image.info.num_samples == 1) {
-                // A uniform fill (a clear) needs no detiling; other contents would.
-                const auto [buffer, offset] = buffer_cache.ObtainBufferForImage(plane, u32(plane_size));
-                runtime.CopyBufferToStencil(&image, buffer, offset, image.info.size.width,
-                                            image.info.size.height);
+                // A fill is a clear of the image's stencil. It was copied from the plane's buffer
+                // before (GOW3_STENCIL_CLEAR=0 still does): 8 MB a time in 4K, and a path drivers
+                // rarely see (black checkerboard in 4K on an RX 9070 XT, suspected, not confirmed).
+                static const bool clear_fills = [] {
+                    const char* env = std::getenv("GOW3_STENCIL_CLEAR");
+                    return !(env && env[0] == '0');
+                }();
+                const bool clear = clear_fills && rewritten->fill.has_value();
+                if (clear) {
+                    runtime.ClearStencil(&image, *rewritten->fill);
+                } else {
+                    // A uniform fill needs no detiling; other contents would.
+                    const auto [buffer, offset] =
+                        buffer_cache.ObtainBufferForImage(plane, u32(plane_size));
+                    runtime.CopyBufferToStencil(&image, buffer, offset, image.info.size.width,
+                                                image.info.size.height);
+                }
                 static std::atomic<u32> logged{0};
                 if (logged.fetch_add(1, std::memory_order_relaxed) < 24) {
-                    std::printf("Stencil plane copy: depth %#llx (image %#llx %ux%u), stencil plane %#llx "
+                    std::printf("Stencil plane %s: depth %#llx (image %#llx %ux%u), stencil plane %#llx "
                                 "(%llu bytes, format %u), written by shader %#llx at %#llx +%#llx\n",
-                                (unsigned long long)regs.depth_buffer.DepthAddress(),
+                                clear ? "clear" : "copy", (unsigned long long)regs.depth_buffer.DepthAddress(),
                                 (unsigned long long)image.info.guest_address, image.info.size.width,
                                 image.info.size.height, (unsigned long long)plane,
                                 (unsigned long long)plane_size, u32(regs.depth_buffer.stencil_info.format),

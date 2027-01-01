@@ -801,6 +801,22 @@ void Runtime::CopyBufferToStencil(VideoCore::Image* dst, const VideoCore::Buffer
     dst->flags |= VideoCore::ImageFlagBits::GpuModified;
 }
 
+// gow3: a fill of the guest's stencil plane (NoteStencilPlaneWrites), as the clear it is.
+void Runtime::ClearStencil(VideoCore::Image* dst, u8 value) {
+    scheduler.EndRendering();
+    if (Transit(dst, vk::ImageLayout::eTransferDstOptimal, vk::PipelineStageFlagBits2::eClear,
+                vk::AccessFlagBits2::eTransferWrite)) {
+        FlushBarriers();
+    }
+    scheduler.Record([image = dst->GetImage(), value](vk::CommandBuffer cmdbuf) {
+        cmdbuf.clearDepthStencilImage(image, vk::ImageLayout::eTransferDstOptimal,
+                                      vk::ClearDepthStencilValue{0.0f, value},
+                                      vk::ImageSubresourceRange{vk::ImageAspectFlagBits::eStencil,
+                                                                0, 1, 0, 1});
+    });
+    dst->flags |= VideoCore::ImageFlagBits::GpuModified;
+}
+
 // gow3: render target clears of a 3D image address its depth slices (2D array views), which a
 // clear command cannot: the slices are cleared by an empty render pass on such a view.
 void Runtime::ClearVolumeSlices(VideoCore::Image* dst, const VideoCore::SubresourceRange& range,

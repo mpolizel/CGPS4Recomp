@@ -545,11 +545,13 @@ private:
         VAddr begin;
         u64 size;
         u64 shader;
+        std::optional<u8> fill; ///< the one value it was filled with
     };
     std::unordered_map<VAddr, u64> stencil_planes;
     std::unordered_map<VAddr, StencilPlaneWrite> stencil_plane_writes;
     std::mutex stencil_plane_mutex;
     void NoteStencilPlaneWrites(const Pipeline* pipeline);
+    std::optional<u8> StencilFillValue(const Shader::Info& info) const;
 
     u32 set_write_index{};
     Pipeline::DescriptorWrites set_writes;
